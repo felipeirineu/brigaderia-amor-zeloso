@@ -56,7 +56,10 @@ test('T20 seleciona o dia, muda a data, entrega e desfaz em lote', async ({
     );
     const page = await context.newPage();
     const criticalErrors = [];
-    page.on('pageerror', (err) => criticalErrors.push(err.message));
+    page.on('pageerror', (err) => {
+      // Busca do service worker interrompida pelo servidor de teste (WebKit).
+      if (!/sw\.js/.test(err.message)) criticalErrors.push(err.message);
+    });
     await page.goto(t.url + '/api/access/start');
     await page.goto(t.url + '/gestao/pedidos');
     const list = page.locator('.batch-order-list');

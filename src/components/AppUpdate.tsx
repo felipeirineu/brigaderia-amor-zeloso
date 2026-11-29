@@ -24,6 +24,9 @@ export function AppUpdate() {
           setTimeout(() => window.location.reload(), 4000);
         });
       },
+      // Falha ao buscar o service worker (sem rede, servidor reiniciando):
+      // o app segue com a versão atual e tenta de novo na próxima checagem.
+      onRegisterError() {},
       onRegisteredSW(_url, registration) {
         if (!registration) return;
         check = () => {
