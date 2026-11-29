@@ -1,3 +1,4 @@
+import { massRecipesReady, productionPreparation } from './recipes';
 import { adjustOrderExchange } from './order-exchange';
 import { exchangeLabel } from '../shared/order-exchange';
 import { validateOrderStatus } from './order-status';
@@ -191,9 +192,14 @@ export async function operations(
     const productionFilter =
       "o.organization_id=? AND o.active=1 AND o.status IN ('confirmed','in_production') AND o.due_at>=? AND o.due_at<?";
     // Caixa Mista conta as unidades de cada sabor; caixa de sabor único conta a caixa inteira.
+    const prepReady =
+      !!selected.length &&
+      a.role === 'owner' &&
+      env.P1_ENABLED === 'true' &&
+      (await massRecipesReady(db));
     const productionSource = hasComponents
-      ? `SELECT o.due_at,i.variant_id AS vid,i.product_name AS name,i.variant_label AS label,i.weight_grams,i.units_per_box,i.quantity*i.units_per_box AS units FROM ${saleSource} i JOIN orders o ON o.organization_id=i.organization_id AND o.id=i.order_id WHERE ${productionFilter} AND NOT EXISTS(SELECT 1 FROM ${componentSource} c WHERE c.organization_id=i.organization_id AND c.item_id=i.id) UNION ALL SELECT o.due_at,c.variant_id,c.product_name,c.variant_label,c.weight_grams,c.units_per_box,c.units*i.quantity FROM ${componentSource} c JOIN ${saleSource} i ON i.organization_id=c.organization_id AND i.id=c.item_id JOIN orders o ON o.organization_id=i.organization_id AND o.id=i.order_id WHERE ${productionFilter}`
-      : `SELECT o.due_at,i.variant_id AS vid,i.product_name AS name,i.variant_label AS label,i.weight_grams,i.units_per_box,i.quantity*i.units_per_box AS units FROM ${saleSource} i JOIN orders o ON o.organization_id=i.organization_id AND o.id=i.order_id WHERE ${productionFilter}`;
+      ? `SELECT o.due_at,i.variant_id AS vid,i.product_name AS name,i.variant_label AS label,i.weight_grams,i.units_per_box,i.quantity*i.units_per_box AS units${prepReady ? ',NULL AS product_id' : ''} FROM ${saleSource} i JOIN orders o ON o.organization_id=i.organization_id AND o.id=i.order_id WHERE ${productionFilter} AND NOT EXISTS(SELECT 1 FROM ${componentSource} c WHERE c.organization_id=i.organization_id AND c.item_id=i.id) UNION ALL SELECT o.due_at,c.variant_id,c.product_name,c.variant_label,c.weight_grams,c.units_per_box,c.units*i.quantity${prepReady ? ',c.product_id' : ''} FROM ${componentSource} c JOIN ${saleSource} i ON i.organization_id=c.organization_id AND i.id=c.item_id JOIN orders o ON o.organization_id=i.organization_id AND o.id=i.order_id WHERE ${productionFilter}`
+      : `SELECT o.due_at,i.variant_id AS vid,i.product_name AS name,i.variant_label AS label,i.weight_grams,i.units_per_box,i.quantity*i.units_per_box AS units${prepReady ? ',NULL AS product_id' : ''} FROM ${saleSource} i JOIN orders o ON o.organization_id=i.organization_id AND o.id=i.order_id WHERE ${productionFilter}`;
     const productionArgs = [org, utcStart(day), utcStart(addDays(day, 2))];
     const production = (
       await db
@@ -208,6 +214,32 @@ export async function operations(
         )
         .all()
     ).results;
+    const preparation =
+      prepReady && production.length
+        ? await productionPreparation(
+            db,
+            org,
+            (
+              await db
+                .prepare(
+                  `SELECT date(due_at,'-3 hours') day,vid variant_id,product_id,weight_grams,MIN(name) name,SUM(units) units FROM (${productionSource}) GROUP BY day,vid,product_id,weight_grams ORDER BY day,weight_grams,name`,
+                )
+                .bind(
+                  ...(hasComponents
+                    ? [...productionArgs, ...productionArgs]
+                    : productionArgs),
+                )
+                .all<{
+                  day: string;
+                  variant_id: string;
+                  product_id: string | null;
+                  weight_grams: number;
+                  name: string;
+                  units: number;
+                }>()
+            ).results.map((row) => ({ ...row, kit: !!row.product_id })),
+          )
+        : [];
     // Embalagens: quantas caixas (ou avulsos) separar, contadas dos itens
     // pedidos — número inteiro, sem dividir doces por capacidade.
     const packaging = (
@@ -262,6 +294,7 @@ export async function operations(
       pending_truncated: pendingRows.length > 50,
       travel_week_cents,
       production,
+      preparation,
       packaging,
       totals,
       received_available: financial,

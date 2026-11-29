@@ -36,10 +36,17 @@ interface Recipe {
   margin_bps: number;
   active: number;
   version: number;
+  kind: 'flavor' | 'mass';
+  yield_grams_milli: number | null;
+  mass_cost_cents?: number | null;
   components: {
-    supply_id: string;
+    supply_id: string | null;
+    mass_recipe_id?: string | null;
     name: string;
     unit: string;
+    supply_active: number;
+    pack_quantity_milli: number;
+    pack_cost_cents: number | null;
     quantity_milli: number;
     quantity_basis: RecipeQuantityBasis;
   }[];
@@ -49,12 +56,15 @@ interface Recipe {
 }
 const emptyComponent = () => ({
   supply_id: '',
+  mass_recipe_id: '',
+  kind: 'supply' as 'supply' | 'mass',
   quantity: '',
   basis: 'batch' as RecipeQuantityBasis,
 });
 const empty = () => ({
   name: '',
   variant: '',
+  kind: 'flavor' as Recipe['kind'],
   yield: '',
   packaging: '',
   labor: '',
@@ -220,6 +230,7 @@ export function Recipes({
       items: Recipe[];
       unmeasured_supported: boolean;
       quantity_basis_supported: boolean;
+      mass_recipes_supported: boolean;
     }>('p1/recipes'),
     supplies = useRemote<{ items: Supply[] }>('p1/supplies'),
     products = useRemote<
@@ -235,6 +246,8 @@ export function Recipes({
     [simulation, setSimulation] = useState(''),
     [components, setComponents] = useState(() => [emptyComponent()]);
   const formRef = useRef<HTMLFormElement>(null);
+  const isMass = form.kind === 'mass';
+  const masses = view.data?.items.filter((r) => r.kind === 'mass') ?? [];
   const options =
     products.data?.flatMap((p) =>
       p.variants
@@ -277,22 +290,30 @@ export function Recipes({
                 'p1/recipes' + (editing ? '/' + editing.id : ''),
                 {
                   name: form.name,
-                  variant_id: form.variant || null,
-                  yield_units: Number(form.yield),
-                  packaging_cents: parsePrice(form.packaging),
-                  labor_cents: parsePrice(form.labor),
-                  overhead_cents: parsePrice(form.overhead),
-                  ...(view.data?.unmeasured_supported
+                  variant_id: isMass ? null : form.variant || null,
+                  yield_units: isMass ? 1 : Number(form.yield),
+                  ...(isMass
+                    ? {
+                        kind: 'mass',
+                        yield_grams_milli: parseMilli(form.yield),
+                      }
+                    : {}),
+                  packaging_cents: isMass ? 0 : parsePrice(form.packaging),
+                  labor_cents: isMass ? 0 : parsePrice(form.labor),
+                  overhead_cents: isMass ? 0 : parsePrice(form.overhead),
+                  ...(!isMass && view.data?.unmeasured_supported
                     ? {
                         unmeasured_bps: Math.round(
                           Number(form.unmeasured) * 100,
                         ),
                       }
                     : {}),
-                  margin_bps: parsePrice(form.margin),
+                  margin_bps: isMass ? 0 : parsePrice(form.margin),
                   active: form.active,
                   components: components.map((c) => ({
-                    supply_id: c.supply_id,
+                    ...(c.kind === 'mass'
+                      ? { mass_recipe_id: c.mass_recipe_id }
+                      : { supply_id: c.supply_id }),
                     quantity_milli: parseMilli(c.quantity),
                     ...(view.data?.quantity_basis_supported
                       ? { quantity_basis: c.basis }
@@ -309,6 +330,27 @@ export function Recipes({
           }}
         >
           <h2>{editing ? 'Editar ficha' : 'Nova ficha'}</h2>
+          {view.data.mass_recipes_supported &&
+            (editing ? (
+              <p>
+                Tipo da ficha:{' '}
+                {isMass ? 'Massa (rende gramas)' : 'Sabor (rende doces)'}
+              </p>
+            ) : (
+              <ChoiceChips
+                label="Tipo da ficha"
+                value={form.kind}
+                options={[
+                  ['flavor', 'Sabor (rende doces)'],
+                  ['mass', 'Massa (rende gramas)'],
+                ]}
+                onChange={(kind) => {
+                  if (kind === form.kind) return;
+                  setForm({ ...form, kind: kind as Recipe['kind'], yield: '' });
+                  setComponents([emptyComponent()]);
+                }}
+              />
+            ))}
           <label>
             Nome da ficha
             <input
@@ -318,64 +360,129 @@ export function Recipes({
               onChange={(e) => setForm({ ...form, name: e.target.value })}
             />
           </label>
-          <label>
-            Variante vendida (opcional)
-            <select
-              value={form.variant}
-              onChange={(e) => setForm({ ...form, variant: e.target.value })}
-            >
-              <option value="">Sem vínculo comercial</option>
-              {options.map((o) => (
-                <option key={o.id} value={o.id}>
-                  {o.name}
-                </option>
-              ))}
-              {form.variant && !options.some((o) => o.id === form.variant) && (
-                <option value={form.variant}>
-                  Variante histórica / inativa
-                </option>
-              )}
-            </select>
-          </label>
-          <QuantityField
-            label="Rendimento do lote (unidades produzidas)"
-            min={1}
-            max={1000000}
-            required
-            value={form.yield}
-            onValueChange={(value) => setForm({ ...form, yield: value })}
-          />
+          {!isMass && (
+            <label>
+              Variante vendida (opcional)
+              <select
+                value={form.variant}
+                onChange={(e) => setForm({ ...form, variant: e.target.value })}
+              >
+                <option value="">Sem vínculo comercial</option>
+                {options.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.name}
+                  </option>
+                ))}
+                {form.variant &&
+                  !options.some((o) => o.id === form.variant) && (
+                    <option value={form.variant}>
+                      Variante histórica / inativa
+                    </option>
+                  )}
+              </select>
+            </label>
+          )}
+          {isMass ? (
+            <label>
+              Rendimento do lote (g)
+              <input
+                required
+                inputMode="decimal"
+                value={form.yield}
+                onChange={(e) => setForm({ ...form, yield: e.target.value })}
+              />
+            </label>
+          ) : (
+            <QuantityField
+              label="Rendimento do lote (unidades produzidas)"
+              min={1}
+              max={1000000}
+              required
+              value={form.yield}
+              onValueChange={(value) => setForm({ ...form, yield: value })}
+            />
+          )}
+          {isMass && (
+            <p>Massas servem de ingrediente e não têm preço de venda.</p>
+          )}
           {components.map((c, i) => {
             const supply = supplies.data?.items.find(
               (s) => s.id === c.supply_id,
             );
-            const unit = unitName(supply?.unit || 'unit');
+            const unit =
+              c.kind === 'mass' ? 'g' : unitName(supply?.unit || 'unit');
             return (
               <fieldset key={i}>
                 <legend>Componente {i + 1}</legend>
-                <label>
-                  Insumo
-                  <select
-                    required
-                    value={c.supply_id}
-                    onChange={(e) =>
+                {!isMass && view.data?.mass_recipes_supported && (
+                  <ChoiceChips
+                    label="Tipo do componente"
+                    value={c.kind}
+                    options={[
+                      ['supply', 'Insumo'],
+                      ['mass', 'Massa'],
+                    ]}
+                    onChange={(kind) =>
                       setComponents(
-                        components.map((c, j) =>
-                          j === i ? { ...c, supply_id: e.target.value } : c,
+                        components.map((row, j) =>
+                          j === i
+                            ? { ...row, kind: kind as typeof c.kind }
+                            : row,
                         ),
                       )
                     }
-                  >
-                    <option value="">Selecione</option>
-                    {supplies.data?.items.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.name} ({unitName(s.unit)})
-                        {s.active ? '' : ' — inativo'}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                {view.data?.quantity_basis_supported && (
+                  />
+                )}
+                {c.kind === 'mass' ? (
+                  <label>
+                    Massa
+                    <select
+                      required
+                      value={c.mass_recipe_id}
+                      onChange={(e) =>
+                        setComponents(
+                          components.map((row, j) =>
+                            j === i
+                              ? { ...row, mass_recipe_id: e.target.value }
+                              : row,
+                          ),
+                        )
+                      }
+                    >
+                      <option value="">Selecione</option>
+                      {masses.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.name}
+                          {m.active ? '' : ' — inativa'}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                ) : (
+                  <label>
+                    Insumo
+                    <select
+                      required
+                      value={c.supply_id}
+                      onChange={(e) =>
+                        setComponents(
+                          components.map((c, j) =>
+                            j === i ? { ...c, supply_id: e.target.value } : c,
+                          ),
+                        )
+                      }
+                    >
+                      <option value="">Selecione</option>
+                      {supplies.data?.items.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.name} ({unitName(s.unit)})
+                          {s.active ? '' : ' — inativo'}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                {!isMass && view.data?.quantity_basis_supported && (
                   <div className="recipe-quantity-basis">
                     <ChoiceChips
                       label="Como você vai informar?"
@@ -415,14 +522,17 @@ export function Recipes({
                     }
                   />
                 </label>
-                {view.data?.quantity_basis_supported && supply && (
-                  <RecipeQuantityPreview
-                    supply={supply}
-                    quantity={c.quantity}
-                    basis={c.basis}
-                    yieldUnits={Number(form.yield)}
-                  />
-                )}
+                {!isMass &&
+                  c.kind === 'supply' &&
+                  view.data?.quantity_basis_supported &&
+                  supply && (
+                    <RecipeQuantityPreview
+                      supply={supply}
+                      quantity={c.quantity}
+                      basis={c.basis}
+                      yieldUnits={Number(form.yield)}
+                    />
+                  )}
                 {components.length > 1 && (
                   <Button
                     type="button"
@@ -443,51 +553,58 @@ export function Recipes({
           >
             Adicionar componente
           </Button>
-          {(
-            [
-              ['packaging', 'Embalagens por lote (R$)'],
-              ['labor', 'Mão de obra por lote (R$)'],
-              ['overhead', 'Outros custos por lote (R$)'],
-            ] as const
-          ).map(([key, label]) => (
-            <label key={key}>
-              {label}
-              <MoneyField
-                required
-                value={form[key]}
-                onValueChange={(value) => setForm({ ...form, [key]: value })}
-              />
-            </label>
-          ))}
-          {view.data?.unmeasured_supported && (
-            <label>
-              Custos não calculados (%)
-              <input
-                required
-                type="number"
-                min="0"
-                max="100"
-                step="0.01"
-                value={form.unmeasured}
-                aria-describedby="recipe-unmeasured-help"
-                onChange={(e) =>
-                  setForm({ ...form, unmeasured: e.target.value })
-                }
-              />
-              <small id="recipe-unmeasured-help">
-                Gás, energia, água, perdas e pequenos gastos difíceis de medir.
-                Somado ao custo de produção antes da margem. Padrão de 20%.
-              </small>
-            </label>
+          {!isMass && (
+            <>
+              {(
+                [
+                  ['packaging', 'Embalagens por lote (R$)'],
+                  ['labor', 'Mão de obra por lote (R$)'],
+                  ['overhead', 'Outros custos por lote (R$)'],
+                ] as const
+              ).map(([key, label]) => (
+                <label key={key}>
+                  {label}
+                  <MoneyField
+                    required
+                    value={form[key]}
+                    onValueChange={(value) =>
+                      setForm({ ...form, [key]: value })
+                    }
+                  />
+                </label>
+              ))}
+              {view.data?.unmeasured_supported && (
+                <label>
+                  Custos não calculados (%)
+                  <input
+                    required
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="0.01"
+                    value={form.unmeasured}
+                    aria-describedby="recipe-unmeasured-help"
+                    onChange={(e) =>
+                      setForm({ ...form, unmeasured: e.target.value })
+                    }
+                  />
+                  <small id="recipe-unmeasured-help">
+                    Gás, energia, água, perdas e pequenos gastos difíceis de
+                    medir. Somado ao custo de produção antes da margem. Padrão
+                    de 20%.
+                  </small>
+                </label>
+              )}
+              <label>
+                Margem desejada (%)
+                <MoneyField
+                  required
+                  value={form.margin}
+                  onValueChange={(value) => setForm({ ...form, margin: value })}
+                />
+              </label>
+            </>
           )}
-          <label>
-            Margem desejada (%)
-            <MoneyField
-              required
-              value={form.margin}
-              onValueChange={(value) => setForm({ ...form, margin: value })}
-            />
-          </label>
           <label>
             <input
               type="checkbox"
@@ -496,11 +613,13 @@ export function Recipes({
             />
             Ficha ativa
           </label>
-          <p>
-            Informe zero somente quando esse custo for realmente considerado
-            zero. Evite contar a mesma embalagem no componente e no custo
-            adicional. Margem de 0 a 95%, aplicada sobre o preço, não markup.
-          </p>
+          {!isMass && (
+            <p>
+              Informe zero somente quando esse custo for realmente considerado
+              zero. Evite contar a mesma embalagem no componente e no custo
+              adicional. Margem de 0 a 95%, aplicada sobre o preço, não markup.
+            </p>
+          )}
           <div className="actions action-pair">
             <Button disabled={save.busy} variant="primary" loading={save.busy}>
               Salvar ficha
@@ -533,14 +652,23 @@ export function Recipes({
       {view.data?.items.map((r) => (
         <article className="panel recipe-cost-card" key={r.id}>
           <h2>
-            {r.name}
+            {r.name}{' '}
+            {r.kind === 'mass' && (
+              <span className="recipe-mass-tag">Massa</span>
+            )}
             {!r.active && ' · Inativa'}
           </h2>
-          <p>
-            Rende {r.yield_units} doces · margem{' '}
-            {(r.margin_bps / 100).toLocaleString('pt-BR')}%.
-          </p>
-          <RecipeCostTable recipe={r} />
+          {r.kind === 'mass' ? (
+            <MassCostTable recipe={r} />
+          ) : (
+            <>
+              <p>
+                Rende {r.yield_units} doces · margem{' '}
+                {(r.margin_bps / 100).toLocaleString('pt-BR')}%.
+              </p>
+              <RecipeCostTable recipe={r} />
+            </>
+          )}
           {view.data!.role === 'owner' && (
             <Button
               onClick={() => {
@@ -548,8 +676,12 @@ export function Recipes({
                 formRef.current?.scrollIntoView({ block: 'start' });
                 setForm({
                   name: r.name,
+                  kind: r.kind,
                   variant: r.variant_id || '',
-                  yield: String(r.yield_units),
+                  yield:
+                    r.kind === 'mass'
+                      ? quantityInput(r.yield_grams_milli!)
+                      : String(r.yield_units),
                   packaging: (r.packaging_cents / 100)
                     .toFixed(2)
                     .replace('.', ','),
@@ -563,7 +695,9 @@ export function Recipes({
                 });
                 setComponents(
                   r.components.map((c) => ({
-                    supply_id: c.supply_id,
+                    supply_id: c.supply_id ?? '',
+                    mass_recipe_id: c.mass_recipe_id ?? '',
+                    kind: c.mass_recipe_id ? 'mass' : 'supply',
                     quantity: quantityInput(c.quantity_milli),
                     basis: c.quantity_basis,
                   })),
@@ -573,7 +707,7 @@ export function Recipes({
               Editar ficha {r.name}
             </Button>
           )}
-          {simulation.trim() && (
+          {r.kind === 'flavor' && simulation.trim() && (
             <p>
               Preço na margem simulada:{' '}
               {simulatedPrice(r.estimate.box_cost_cents, simulation) === null
@@ -581,12 +715,14 @@ export function Recipes({
                 : money(simulatedPrice(r.estimate.box_cost_cents, simulation)!)}
             </p>
           )}
-          <p>
-            {r.unmeasured_bps === null
-              ? 'O custo por doce do esquema anterior é arredondado para cima.'
-              : 'Custo por doce é o valor do lote dividido pelo rendimento, arredondado ao centavo.'}{' '}
-            Os preços sugeridos são estimativas.
-          </p>
+          {r.kind === 'flavor' && (
+            <p>
+              {r.unmeasured_bps === null
+                ? 'O custo por doce do esquema anterior é arredondado para cima.'
+                : 'Custo por doce é o valor do lote dividido pelo rendimento, arredondado ao centavo.'}{' '}
+              Os preços sugeridos são estimativas.
+            </p>
+          )}
         </article>
       ))}
     </>
@@ -615,13 +751,19 @@ function RecipeCostTable({ recipe: r }: { recipe: Recipe }) {
         </thead>
         <tbody>
           {r.components.map((c) => {
-            const cost = estimate.ingredient_costs.find(
-              (line) => line.supply_id === c.supply_id,
+            const cost = estimate.ingredient_costs.find((line) =>
+              c.mass_recipe_id
+                ? line.mass_recipe_id === c.mass_recipe_id
+                : line.supply_id === c.supply_id,
             );
             return (
-              <tr key={c.supply_id}>
+              <tr key={c.mass_recipe_id ?? c.supply_id}>
                 <th scope="row">
-                  {c.name}
+                  {c.name}{' '}
+                  {c.mass_recipe_id && (
+                    <span className="recipe-mass-tag">Massa</span>
+                  )}
+                  {c.supply_active === 0 && <small>Inativo</small>}
                   <small>
                     {quantityInput(c.quantity_milli)} {unitName(c.unit)}
                     {c.quantity_basis === 'unit'
@@ -702,6 +844,75 @@ function RecipeCostTable({ recipe: r }: { recipe: Recipe }) {
             <p>Vincule uma variante para estimar o preço da embalagem.</p>
           )}
         </>
+      )}
+    </>
+  );
+}
+
+function MassCostTable({ recipe }: { recipe: Recipe }) {
+  const grams = recipe.yield_grams_milli!;
+  const cost = recipe.mass_cost_cents ?? null;
+  const perGram =
+    cost === null
+      ? '—'
+      : ((cost * 10) / grams).toLocaleString('pt-BR', {
+          style: 'currency',
+          currency: 'BRL',
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 8,
+        });
+  return (
+    <>
+      <p>
+        Rende <strong>{quantityInput(grams)} g</strong> por lote
+      </p>
+      <table className="recipe-cost-table" aria-label="Custos da massa">
+        <thead>
+          <tr>
+            <th scope="col">Ingrediente</th>
+            <th scope="col">Lote</th>
+          </tr>
+        </thead>
+        <tbody>
+          {recipe.components.map((c) => (
+            <tr key={c.supply_id}>
+              <th scope="row">
+                {c.name}
+                <small>
+                  {quantityInput(c.quantity_milli)} {unitName(c.unit)}
+                </small>
+              </th>
+              <td>
+                {c.pack_cost_cents === null || !c.supply_active
+                  ? '—'
+                  : money(
+                      Number(
+                        recipeIngredientCost(
+                          c.quantity_milli,
+                          c.pack_quantity_milli,
+                          c.pack_cost_cents,
+                        ),
+                      ),
+                    )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+        <tfoot>
+          <tr>
+            <th scope="row">Custo do lote</th>
+            <td>{cost === null ? '—' : money(cost)}</td>
+          </tr>
+          <tr>
+            <th scope="row">Custo por grama</th>
+            <td>{perGram}</td>
+          </tr>
+        </tfoot>
+      </table>
+      {cost === null && (
+        <p role="alert">
+          Custo pendente. Confira o preço e a disponibilidade dos insumos.
+        </p>
       )}
     </>
   );

@@ -1,3 +1,4 @@
+import { quantityInput, unitName } from '../p1/quantity';
 import { ExchangeBadge } from '../../components/OrderExchange';
 import { DeliveryCycleNotice } from '../finance/DeliveryCycleNotice';
 import type { DeliveryCycleCard } from '../../../shared/delivery-cycle';
@@ -7,6 +8,7 @@ import {
   productionGroups,
   type PackagingLine,
   type ProductionLine,
+  type PreparationGroup,
 } from '../../../shared/production-groups';
 import { createPortal } from 'react-dom';
 import { paymentModeLabels, type Terms } from '../../../shared/finance';
@@ -188,6 +190,7 @@ export function Today({
     delivery_cycles?: DeliveryCycleCard[];
     travel_week_cents: number | null;
     production: (ProductionLine & { boxes: number })[];
+    preparation?: PreparationGroup[];
     packaging?: PackagingLine[];
     totals: { expected_cents: number; delivered_cents: number };
     received_available: boolean;
@@ -663,6 +666,9 @@ export function Today({
                   )}
                 </section>
               )}
+              {role === 'owner' && !!view.data.preparation?.length && (
+                <Preparation groups={view.data.preparation} />
+              )}
               {role === 'owner' && !!view.data.sample_production?.length && (
                 <section className="panel">
                   <h2>
@@ -1036,5 +1042,67 @@ export function Today({
         !view.error && <SkeletonToday owner={role === 'owner'} />
       )}
     </div>
+  );
+}
+
+function Preparation({ groups }: { groups: PreparationGroup[] }) {
+  return (
+    <section
+      className="panel production-dashboard"
+      aria-labelledby="preparation-heading"
+    >
+      <h2 id="preparation-heading">Preparar</h2>
+      {groups.map((group) => (
+        <div
+          className="production-group"
+          key={`${group.day}|${group.weight_grams}`}
+        >
+          <h3 className="production-group-title">
+            {dayChip(group.day)} · doces de {group.weight_grams} g
+          </h3>
+          {group.lines.length > 0 && (
+            <ul className="preparation-list">
+              {group.lines.map((line) => {
+                const lots = line.yield_grams_milli
+                  ? line.quantity_milli / line.yield_grams_milli
+                  : null;
+                return (
+                  <li key={line.id}>
+                    <div>
+                      <span>{line.name}</span>
+                      <strong>
+                        {quantityInput(line.quantity_milli)}{' '}
+                        {unitName(line.unit)}
+                      </strong>
+                    </div>
+                    {lots !== null && (
+                      <small>
+                        {lots < 0.05
+                          ? '< 0,1'
+                          : '≈ ' +
+                            lots.toLocaleString('pt-BR', {
+                              maximumFractionDigits: 1,
+                            })}{' '}
+                        {lots <= 1 ? 'lote' : 'lotes'} de{' '}
+                        {quantityInput(line.yield_grams_milli!)} g
+                      </small>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          {group.missing.map((message) => (
+            <p className="preparation-warning" key={message}>
+              {message}
+            </p>
+          ))}
+        </div>
+      ))}
+      <p className="preparation-note">
+        Soma das fichas dos doces do dia. Sabores sem ficha aparecem como “sem
+        ficha”.
+      </p>
+    </section>
   );
 }

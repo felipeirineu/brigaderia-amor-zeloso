@@ -3124,3 +3124,39 @@ body:has(.mix-sheet) {
   inset-inline-start: 21px;
   background: var(--az-cream);
 }
+
+.recipe-mass-tag {
+  display: inline-block;
+  border-radius: var(--az-radius-pill);
+  padding: var(--az-space-1) var(--az-space-2);
+  color: var(--az-ink);
+  background: var(--az-tonal);
+  font-size: 0.75rem;
+  font-weight: 600;
+  vertical-align: middle;
+}
+.preparation-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.preparation-list li {
+  padding-block: var(--az-space-2);
+  border-bottom: 1px solid var(--az-control-border);
+}
+.preparation-list li > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--az-space-3);
+}
+.preparation-list strong {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.preparation-list small,
+.preparation-note {
+  color: var(--az-muted);
+}
+.preparation-warning {
+  color: var(--az-gold-ink);
+}

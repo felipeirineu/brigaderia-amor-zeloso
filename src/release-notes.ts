@@ -1,6 +1,13 @@
 // Fonte única do histórico exibido no app. Até três itens, sem dados comerciais.
 export const releaseNotes = [
   {
+    version: '1.11.0',
+    items: [
+      'Crie fichas de massa em gramas e use as massas como ingredientes dos sabores.',
+      'No Hoje, Preparar soma as massas e os confeitos de cada dia de produção.',
+    ],
+  },
+  {
     version: '1.9.0',
     items: [
       'Registre doces recolhidos no pedido. O app desconta as reposições da cobrança.',

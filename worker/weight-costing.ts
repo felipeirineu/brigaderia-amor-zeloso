@@ -1,3 +1,4 @@
+import { weightMassParts } from './recipes';
 import { productRecipeRates, rateForWeight } from './recipe-percent';
 import { z } from 'zod';
 import {
@@ -236,6 +237,9 @@ export async function weightCosting(
       ).results;
       if (kits.length > 200)
         throw new HttpError(409, 'Mais de 200 kits; reduza o cálculo.');
+      const masses = await weightMassParts(db, org, row.product_id, [
+        ...new Set(kits.map((k) => k.weight_grams)),
+      ]);
       const ids = [
         ...new Set([
           ...data.components.map((c) => c.supply_id),
@@ -273,6 +277,7 @@ export async function weightCosting(
               supplies,
               selected,
               margin,
+              masses.get(k.weight_grams),
             ),
           ),
           rounding:

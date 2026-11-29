@@ -1,3 +1,11 @@
+## T24 — plano antes do código (29/11/2026)
+
+Base `c2bc8c1` e prévia `previas/t24-massas-e-preparar.png`. A migração local 0033 acrescentará o tipo e rendimento em gramas a `recipes`, ampliará `recipe_components` para referenciar insumo ou massa da mesma organização e preservará as linhas atuais. O tipo é definido ao criar a ficha. Fichas antigas seguem como Sabor e não se concentram em conversão manual. O vínculo tem FK e a massa continua podendo ser atualizada, com custo refletido nos sabores.
+
+`worker/recipes.ts`, `worker/recipe-domain.ts` e módulos auxiliares carregarão massas e seus insumos em lote. Na ficha, o componente de massa usa a razão do custo do lote pelo rendimento, com arredondamento único para cima no custo do componente. Compras expandirá as massas proporcionalmente à quantidade pedida por lote de sabor. Custo do pedido e relatórios usarão o mesmo cálculo. Na calculadora por peso, uma ficha clássica ativa e inequívoca do sabor e peso sinaliza a fração da massa já coberta pelas fichas de massa; somente o peso de massa restante usa os insumos de massa do perfil por peso. Tarifas, embalagens e acabamentos da calculadora preservam suas regras.
+
+`worker/operations.ts` e `src/features/operations/Today.tsx` somarão o Preparar por dia a partir dos mesmos pedidos físicos da produção, incluindo sabores dos kits. `src/features/p1/Recipes.tsx` exibirá o tipo, a composição e o custo por grama conforme a prévia. Critérios: schema antigo preservado, CAS/papéis/organização, ciclo e exclusão bloqueados, massa inativa avisada, compras/custos/produção consistentes, backup restaurável e capturas fictícias. Publicação e aplicação da migração no banco real ficam com os responsáveis.
+
 ## T22 — entrega para revisão (25/11/2026)
 
 ### Produzido

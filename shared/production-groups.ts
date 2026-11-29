@@ -119,3 +119,16 @@ export function packagingText(p: { units_per_box: number; boxes: number }) {
         value: `${p.boxes} ${p.boxes === 1 ? 'caixa' : 'caixas'}`,
       };
 }
+
+export interface PreparationGroup {
+  day: string;
+  weight_grams: number;
+  lines: {
+    id: string;
+    name: string;
+    unit: string;
+    quantity_milli: number;
+    yield_grams_milli: number | null;
+  }[];
+  missing: string[];
+}

@@ -1,5 +1,7 @@
+import type { PreparationGroup } from '../shared/production-groups';
 import {
   recipeBatchQuantity,
+  recipeIngredientCost,
   type RecipeQuantityBasis,
 } from '../shared/recipe-quantity';
 import { weightCostingReady, weightSupplyInUse } from './weight-costing';
@@ -18,6 +20,7 @@ import {
   supplySchema,
   type CostComponent,
 } from './recipe-domain';
+type Ingredient = CostComponent & { unit: string };
 interface Recipe {
   id: string;
   name: string;
@@ -33,7 +36,9 @@ interface Recipe {
   version: number;
   units_per_box: number | null;
   unmeasured_bps: number | null;
-  components: (CostComponent & { unit: string })[];
+  kind: 'flavor' | 'mass';
+  yield_grams_milli: number | null;
+  components: (Ingredient & { ingredients?: Ingredient[] })[];
 }
 async function recipeQuantityBasisReady(db: D1Database) {
   return !!(await db
@@ -42,14 +47,51 @@ async function recipeQuantityBasisReady(db: D1Database) {
     )
     .first());
 }
+export async function massRecipesReady(db: D1Database) {
+  return !!(await db
+    .prepare(
+      "SELECT 1 FROM pragma_table_info('recipe_components') WHERE name='mass_recipe_id'",
+    )
+    .first());
+}
+
+function massBatchCost(ingredients: Ingredient[]) {
+  return !ingredients.length ||
+    ingredients.some((c) => !c.supply_active || c.pack_cost_cents === null)
+    ? null
+    : safeQuantity(
+        ingredients.reduce(
+          (total, c) =>
+            total +
+            recipeIngredientCost(
+              c.quantity_milli,
+              c.pack_quantity_milli,
+              c.pack_cost_cents!,
+            ),
+          0n,
+        ),
+      );
+}
+
 export async function readRecipes(
   db: D1Database,
   org: string,
-  options: { unmeasured?: boolean; basis?: boolean; lines?: FlavorLine[] } = {},
+  options: {
+    unmeasured?: boolean;
+    basis?: boolean;
+    masses?: boolean;
+    lines?: Pick<
+      FlavorLine,
+      'variant_id' | 'kit_id' | 'product_id' | 'weight_grams'
+    >[];
+  } = {},
 ) {
   const { lines } = options;
   if (lines?.length === 0) return [];
-  const ready = options.unmeasured ?? (await recipeUnmeasuredReady(db));
+  const [ready, masses] = await Promise.all([
+    options.unmeasured ?? recipeUnmeasuredReady(db),
+    options.masses ?? massRecipesReady(db),
+  ]);
   const variantIds = lines
     ? [
         ...new Set(
@@ -81,7 +123,7 @@ export async function readRecipes(
   const rows = (
     await db
       .prepare(
-        `SELECT r.id,r.name,r.variant_id,r.yield_units,r.packaging_cents,r.labor_cents,r.overhead_cents,r.margin_bps,r.active,r.version,v.units_per_box,v.product_id,v.weight_grams,${ready ? 'r.unmeasured_bps' : 'NULL'} AS unmeasured_bps FROM recipes r LEFT JOIN product_variants v ON v.organization_id=r.organization_id AND v.id=r.variant_id WHERE r.organization_id=? ${scope} ORDER BY r.active DESC,r.name LIMIT ${limit + 1}`,
+        `SELECT r.id,r.name,r.variant_id,r.yield_units,r.packaging_cents,r.labor_cents,r.overhead_cents,r.margin_bps,r.active,r.version,v.units_per_box,v.product_id,v.weight_grams,${ready ? 'r.unmeasured_bps' : 'NULL'} AS unmeasured_bps,${masses ? 'r.kind,r.yield_grams_milli' : "'flavor' AS kind,NULL AS yield_grams_milli"} FROM recipes r LEFT JOIN product_variants v ON v.organization_id=r.organization_id AND v.id=r.variant_id WHERE r.organization_id=? ${scope} ORDER BY r.active DESC,r.name LIMIT ${limit + 1}`,
       )
       .bind(
         org,
@@ -100,19 +142,189 @@ export async function readRecipes(
     );
   if (!rows.length) return [];
   const basis = options.basis ?? (await recipeQuantityBasisReady(db));
+  const ids = JSON.stringify(rows.map((r) => r.id));
   const components = (
     await db
       .prepare(
-        `SELECT c.recipe_id,c.supply_id,c.quantity_milli,${basis ? 'c.quantity_basis' : "'batch'"} AS quantity_basis,s.name,s.unit,s.pack_quantity_milli,s.pack_cost_cents,s.active AS supply_active FROM recipe_components c JOIN supplies s ON s.organization_id=c.organization_id AND s.id=c.supply_id WHERE c.organization_id=? AND c.recipe_id IN(SELECT value FROM json_each(?))`,
+        `SELECT c.recipe_id,c.supply_id,c.quantity_milli,${basis ? 'c.quantity_basis' : "'batch'"} AS quantity_basis,
+        ${masses ? "c.mass_recipe_id,COALESCE(m.name,s.name) name,COALESCE(s.unit,'g') unit,COALESCE(m.yield_grams_milli,s.pack_quantity_milli) pack_quantity_milli,COALESCE(m.active,s.active) AS supply_active" : 's.name,s.unit,s.pack_quantity_milli,s.active AS supply_active'},s.pack_cost_cents
+      FROM recipe_components c LEFT JOIN supplies s ON s.organization_id=c.organization_id AND s.id=c.supply_id
+      ${masses ? 'LEFT JOIN recipes m ON m.organization_id=c.organization_id AND m.id=c.mass_recipe_id' : ''}
+      WHERE c.organization_id=?1 AND (c.recipe_id IN(SELECT value FROM json_each(?2))
+        ${masses ? 'OR c.recipe_id IN(SELECT mass_recipe_id FROM recipe_components WHERE organization_id=?1 AND recipe_id IN(SELECT value FROM json_each(?2)) AND mass_recipe_id IS NOT NULL)' : ''})`,
       )
-      .bind(org, JSON.stringify(rows.map((r) => r.id)))
-      .all<CostComponent & { recipe_id: string; unit: string }>()
+      .bind(org, ids)
+      .all<Ingredient & { recipe_id: string }>()
   ).results;
+  const byRecipe = new Map<string, Ingredient[]>();
+  for (const { recipe_id, ...component } of components) {
+    const ingredients = byRecipe.get(recipe_id) ?? [];
+    ingredients.push(component);
+    byRecipe.set(recipe_id, ingredients);
+  }
+  const costs = new Map<string, number | null>();
   return rows.map((r) => ({
     ...r,
-    components: components.filter((c) => c.recipe_id === r.id),
+    components: (byRecipe.get(r.id) ?? []).map((c) => {
+      if (!c.mass_recipe_id) return c;
+      const ingredients = byRecipe.get(c.mass_recipe_id) ?? [];
+      if (!costs.has(c.mass_recipe_id))
+        costs.set(c.mass_recipe_id, massBatchCost(ingredients));
+      return {
+        ...c,
+        pack_cost_cents: costs.get(c.mass_recipe_id) ?? null,
+        ingredients,
+      };
+    }),
   }));
 }
+
+interface RecipeDemand {
+  variant_id: string;
+  product_id: string | null;
+  weight_grams: number;
+  kit: boolean;
+}
+
+function matchingFlavor(rows: Recipe[], d: RecipeDemand) {
+  const candidates = rows.filter(
+    (r) =>
+      r.active &&
+      r.kind === 'flavor' &&
+      (d.kit
+        ? r.product_id === d.product_id && r.weight_grams === d.weight_grams
+        : r.variant_id === d.variant_id),
+  );
+  return candidates.length === 1 ? candidates[0] : undefined;
+}
+
+export async function weightMassParts(
+  db: D1Database,
+  org: string,
+  product: string,
+  weights: number[],
+) {
+  if (!weights.length || !(await massRecipesReady(db)))
+    return new Map<
+      number,
+      import('../shared/weight-costing').WeightMassPart[]
+    >();
+  const rows = await readRecipes(db, org, {
+    masses: true,
+    lines: weights.map((weight_grams) => ({
+      weight_grams,
+      kit_id: product,
+      variant_id: product,
+      product_id: product,
+    })),
+  });
+  return new Map(
+    weights.map((weight) => {
+      const recipe = matchingFlavor(rows, {
+        kit: true,
+        variant_id: product,
+        product_id: product,
+        weight_grams: weight,
+      });
+      return [
+        weight,
+        recipe?.components.flatMap((c) =>
+          c.mass_recipe_id
+            ? [
+                {
+                  name: c.name,
+                  grams_per_batch_milli: recipeBatchQuantity(
+                    c.quantity_milli,
+                    c.quantity_basis ?? 'batch',
+                    recipe.yield_units,
+                  ),
+                  flavor_yield_units: recipe.yield_units,
+                  mass_yield_grams_milli: c.pack_quantity_milli,
+                  mass_batch_cents: c.supply_active ? c.pack_cost_cents : null,
+                },
+              ]
+            : [],
+        ) ?? [],
+      ];
+    }),
+  );
+}
+
+export async function productionPreparation(
+  db: D1Database,
+  org: string,
+  demand: (RecipeDemand & { day: string; name: string; units: number })[],
+) {
+  const rows = await readRecipes(db, org, {
+    masses: true,
+    lines: demand.map((d) => ({ ...d, kit_id: d.kit ? d.variant_id : null })),
+  });
+  const groups = new Map<
+    string,
+    {
+      day: string;
+      weight: number;
+      lines: Map<string, PreparationGroup['lines'][number]>;
+      missing: Set<string>;
+    }
+  >();
+  for (const d of demand) {
+    const key = `${d.day}|${d.weight_grams}`;
+    const g = groups.get(key) ?? {
+      day: d.day,
+      weight: d.weight_grams,
+      lines: new Map(),
+      missing: new Set<string>(),
+    };
+    groups.set(key, g);
+    const recipe = matchingFlavor(rows, d);
+    if (!recipe) {
+      g.missing.add('Sem ficha: ' + d.name);
+      continue;
+    }
+    for (const c of recipe.components) {
+      if (!c.supply_active)
+        g.missing.add(
+          `${c.mass_recipe_id ? 'Massa' : 'Insumo'} inativo: ${c.name}`,
+        );
+      const id = c.mass_recipe_id
+        ? 'mass:' + c.mass_recipe_id
+        : 'supply:' + c.supply_id;
+      const line = g.lines.get(id) ?? {
+        id,
+        name: c.name,
+        unit: c.unit,
+        quantity_milli: 0,
+        yield_grams_milli: c.mass_recipe_id ? c.pack_quantity_milli : null,
+      };
+      const batch = recipeBatchQuantity(
+        c.quantity_milli,
+        c.quantity_basis ?? 'batch',
+        recipe.yield_units,
+      );
+      line.quantity_milli = safeQuantity(
+        BigInt(line.quantity_milli) +
+          ceilDivide(
+            BigInt(batch) * BigInt(d.units),
+            BigInt(recipe.yield_units),
+          ),
+      );
+      g.lines.set(id, line);
+    }
+  }
+  return [...groups.values()].map((g) => ({
+    day: g.day,
+    weight_grams: g.weight,
+    lines: [...g.lines.values()].sort(
+      (a, b) =>
+        Number(b.yield_grams_milli !== null) -
+          Number(a.yield_grams_milli !== null) ||
+        a.name.localeCompare(b.name, 'pt-BR'),
+    ),
+    missing: [...g.missing],
+  }));
+}
+
 export async function recipes(
   req: Request,
   db: D1Database,
@@ -137,19 +349,31 @@ export async function recipes(
         throw new HttpError(409, 'Mais de 500 insumos; implemente paginação.');
       return json({ role: a.role, items: rows });
     }
-    const [ready, basis] = await Promise.all([
+    const [ready, basis, masses] = await Promise.all([
       recipeUnmeasuredReady(db),
       recipeQuantityBasisReady(db),
+      massRecipesReady(db),
     ]);
-    const rows = await readRecipes(db, org, { unmeasured: ready, basis });
+    const rows = await readRecipes(db, org, {
+      unmeasured: ready,
+      basis,
+      masses,
+    });
     if (resource === 'recipes')
       return json({
         role: a.role,
         unmeasured_supported: ready,
         quantity_basis_supported: basis,
+        mass_recipes_supported: masses,
         items: rows.map((r) => ({
           ...r,
-          estimate: estimateRecipe(r, r.components),
+          components: r.components.map((c) => ({
+            ...c,
+            ingredients: undefined,
+          })),
+          ...(r.kind === 'mass'
+            ? { mass_cost_cents: massBatchCost(r.components) }
+            : { estimate: estimateRecipe(r, r.components) }),
         })),
       });
     const { from, to } = requestRange(req, 30);
@@ -184,7 +408,11 @@ export async function recipes(
       }
     >();
     for (const line of lines) {
-      const key = JSON.stringify([line.variant_id, line.weight_grams]);
+      const key = JSON.stringify([
+        line.variant_id,
+        line.weight_grams,
+        !!line.kit_id,
+      ]);
       const d = byVariant.get(key) ?? {
         product_id: line.product_id,
         weight_grams: line.weight_grams,
@@ -219,16 +447,29 @@ export async function recipes(
           active: number;
         }
       >();
-    for (const d of demand) {
-      const candidates = rows.filter(
-        (r) =>
-          r.active &&
-          (d.kit
-            ? r.product_id === d.product_id && r.weight_grams === d.weight_grams
-            : r.variant_id === d.variant_id),
+    const addSupply = (c: Ingredient, quantity: bigint) => {
+      if (!c.supply_id) return;
+      if (!c.supply_active) missing.push('Insumo inativo: ' + c.name);
+      const previous = totals.get(c.supply_id) ?? {
+        supply_id: c.supply_id,
+        name: c.name,
+        unit: c.unit,
+        required_milli: 0,
+        pack_quantity_milli: c.pack_quantity_milli,
+        pack_cost_cents: c.pack_cost_cents,
+        active: c.supply_active,
+      };
+      previous.required_milli = safeQuantity(
+        BigInt(previous.required_milli) + quantity,
       );
-      const recipe =
-        d.kit && candidates.length !== 1 ? undefined : candidates[0];
+      totals.set(c.supply_id, previous);
+    };
+    const massDemand = new Map<
+      string,
+      { component: Recipe['components'][number]; quantity: bigint }
+    >();
+    for (const d of demand) {
+      const recipe = matchingFlavor(rows, d);
       if (!recipe) {
         missing.push('Sem ficha: ' + d.name);
         continue;
@@ -246,29 +487,36 @@ export async function recipes(
         ),
       });
       for (const c of recipe.components) {
-        if (!c.supply_active) missing.push('Insumo inativo: ' + c.name);
-        const previous = totals.get(c.supply_id) || {
-          supply_id: c.supply_id,
-          name: c.name,
-          unit: c.unit,
-          required_milli: 0,
-          pack_quantity_milli: c.pack_quantity_milli,
-          pack_cost_cents: c.pack_cost_cents,
-          active: c.supply_active,
-        };
-        previous.required_milli = safeQuantity(
-          BigInt(previous.required_milli) +
-            BigInt(count) *
-              BigInt(
-                recipeBatchQuantity(
-                  c.quantity_milli,
-                  c.quantity_basis ?? 'batch',
-                  recipe.yield_units,
-                ),
-              ),
-        );
-        totals.set(c.supply_id, previous);
+        const quantity =
+          BigInt(count) *
+          BigInt(
+            recipeBatchQuantity(
+              c.quantity_milli,
+              c.quantity_basis ?? 'batch',
+              recipe.yield_units,
+            ),
+          );
+        if (c.mass_recipe_id) {
+          const total = massDemand.get(c.mass_recipe_id) ?? {
+            component: c,
+            quantity: 0n,
+          };
+          total.quantity += quantity;
+          massDemand.set(c.mass_recipe_id, total);
+        } else addSupply(c, quantity);
       }
+    }
+    for (const { component, quantity } of massDemand.values()) {
+      if (!component.supply_active)
+        missing.push('Massa inativa: ' + component.name);
+      for (const supply of component.ingredients ?? [])
+        addSupply(
+          supply,
+          ceilDivide(
+            BigInt(supply.quantity_milli) * quantity,
+            BigInt(component.pack_quantity_milli),
+          ),
+        );
     }
     const kitItems = await readKitItems(
       db,
@@ -457,22 +705,33 @@ export async function recipes(
       };
     }
     const d = recipeSchema.parse(raw);
-    const ready = await recipeUnmeasuredReady(db);
+    const [ready, basis, masses] = await Promise.all([
+      recipeUnmeasuredReady(db),
+      recipeQuantityBasisReady(db),
+      massRecipesReady(db),
+    ]);
+    const massIds = d.components.flatMap((c) =>
+      c.mass_recipe_id ? [c.mass_recipe_id] : [],
+    );
+    if (!masses && (d.kind === 'mass' || massIds.length))
+      throw new HttpError(409, 'Fichas de massa aguardam a migração 0033.');
     if (!ready && d.unmeasured_bps !== undefined)
       throw new HttpError(
         409,
         'Custos não calculados aguardam a migração 0030.',
       );
-    const unmeasured = ready ? [d.unmeasured_bps ?? null] : [];
-    if (
-      id &&
-      !(await db
-        .prepare('SELECT 1 FROM recipes WHERE organization_id=? AND id=?')
+    if (id) {
+      if (!d.version) throw new HttpError(400, 'Informe versão.');
+      const current = await db
+        .prepare(
+          `SELECT ${masses ? 'kind' : "'flavor' AS kind"} FROM recipes WHERE organization_id=? AND id=?`,
+        )
         .bind(org, id)
-        .first())
-    )
-      throw new HttpError(404, 'Ficha não encontrada.');
-    if (id && !d.version) throw new HttpError(400, 'Informe versão.');
+        .first<{ kind: Recipe['kind'] }>();
+      if (!current) throw new HttpError(404, 'Ficha não encontrada.');
+      if (current.kind !== d.kind)
+        throw new HttpError(409, 'O tipo é definido ao criar a ficha.');
+    }
     if (
       d.variant_id &&
       !(await db
@@ -483,7 +742,6 @@ export async function recipes(
         .first())
     )
       throw new HttpError(400, 'Variante não pertence à organização.');
-    const basis = await recipeQuantityBasisReady(db);
     if (!basis && d.components.some((c) => c.quantity_basis === 'unit'))
       throw new HttpError(409, 'Quantidade por doce aguarda a migração 0031.');
     const previous =
@@ -491,36 +749,81 @@ export async function recipes(
         ? (
             await db
               .prepare(
-                'SELECT supply_id,quantity_basis FROM recipe_components WHERE organization_id=? AND recipe_id=?',
+                `SELECT supply_id,${masses ? 'mass_recipe_id' : 'NULL AS mass_recipe_id'},quantity_basis FROM recipe_components WHERE organization_id=? AND recipe_id=?`,
               )
               .bind(org, id)
-              .all<{ supply_id: string; quantity_basis: RecipeQuantityBasis }>()
+              .all<{
+                supply_id: string | null;
+                mass_recipe_id: string | null;
+                quantity_basis: RecipeQuantityBasis;
+              }>()
           ).results
         : [];
+    const key = (c: {
+      supply_id?: string | null;
+      mass_recipe_id?: string | null;
+    }) => (c.supply_id ? 's:' + c.supply_id : 'm:' + c.mass_recipe_id);
     const previousBasis = new Map(
-      previous.map((c) => [c.supply_id, c.quantity_basis]),
+      previous.map((c) => [key(c), c.quantity_basis]),
     );
     const components = d.components.map((c) => ({
       ...c,
-      quantity_basis:
-        c.quantity_basis ?? previousBasis.get(c.supply_id) ?? 'batch',
+      quantity_basis: c.quantity_basis ?? previousBasis.get(key(c)) ?? 'batch',
     }));
+    const yieldUnits = d.kind === 'mass' ? 1 : d.yield_units;
     try {
       for (const c of components)
-        recipeBatchQuantity(c.quantity_milli, c.quantity_basis, d.yield_units);
+        recipeBatchQuantity(c.quantity_milli, c.quantity_basis, yieldUnits);
     } catch (error) {
       throw new HttpError(400, (error as Error).message);
     }
-    const found = (
-      await db
-        .prepare(
-          `SELECT id FROM supplies WHERE organization_id=? AND id IN(SELECT json_extract(value,'$.supply_id') FROM json_each(?))${d.active ? ' AND active=1' : ''}`,
-        )
-        .bind(org, JSON.stringify(d.components))
-        .all()
-    ).results;
-    if (found.length !== d.components.length)
+    const supplyIds = components.flatMap((c) =>
+      c.supply_id ? [c.supply_id] : [],
+    );
+    const found = supplyIds.length
+      ? (
+          await db
+            .prepare(
+              `SELECT id FROM supplies WHERE organization_id=? AND id IN(SELECT value FROM json_each(?))${d.active ? ' AND active=1' : ''}`,
+            )
+            .bind(org, JSON.stringify(supplyIds))
+            .all()
+        ).results
+      : [];
+    if (found.length !== supplyIds.length)
       throw new HttpError(400, 'Insumos ativos da organização obrigatórios.');
+    if (massIds.length) {
+      const massRows = (
+        await db
+          .prepare(
+            'SELECT id,kind,active FROM recipes WHERE organization_id=? AND id IN(SELECT value FROM json_each(?))',
+          )
+          .bind(org, JSON.stringify(massIds))
+          .all<{ id: string; kind: string; active: number }>()
+      ).results;
+      if (massRows.length !== massIds.length)
+        throw new HttpError(404, 'Massa não encontrada.');
+      if (massRows.some((r) => r.kind !== 'mass' || (d.active && !r.active)))
+        throw new HttpError(409, 'A ficha exige massas ativas.');
+    }
+    const guard =
+      massIds.length && d.active
+        ? ' AND NOT EXISTS(SELECT 1 FROM recipes WHERE organization_id=? AND active=0 AND id IN(SELECT value FROM json_each(?)))'
+        : '';
+    const guardArgs = guard ? [org, JSON.stringify(massIds)] : [];
+    const unmeasured = ready
+      ? [d.kind === 'mass' ? 0 : (d.unmeasured_bps ?? null)]
+      : [];
+    const columns = [
+      d.name,
+      d.variant_id,
+      yieldUnits,
+      d.packaging_cents,
+      d.labor_cents,
+      d.overhead_cents,
+      d.margin_bps,
+      +d.active,
+    ];
     return {
       table: 'recipes',
       id: entity,
@@ -529,40 +832,30 @@ export async function recipes(
       first: id
         ? db
             .prepare(
-              `UPDATE recipes SET name=?,variant_id=?,yield_units=?,packaging_cents=?,labor_cents=?,overhead_cents=?,margin_bps=?,active=?${ready ? ',unmeasured_bps=COALESCE(?,unmeasured_bps)' : ''},version=version+1,mutation_id=? WHERE organization_id=? AND id=? AND version=?`,
+              `UPDATE recipes SET name=?,variant_id=?,yield_units=?,packaging_cents=?,labor_cents=?,overhead_cents=?,margin_bps=?,active=?${ready ? ',unmeasured_bps=COALESCE(?,unmeasured_bps)' : ''}${masses ? ',yield_grams_milli=?' : ''},version=version+1,mutation_id=? WHERE organization_id=? AND id=? AND version=?${guard}`,
             )
             .bind(
-              d.name,
-              d.variant_id,
-              d.yield_units,
-              d.packaging_cents,
-              d.labor_cents,
-              d.overhead_cents,
-              d.margin_bps,
-              +d.active,
+              ...columns,
               ...unmeasured,
+              ...(masses ? [d.yield_grams_milli ?? null] : []),
               nonce,
               org,
               entity,
               d.version,
+              ...guardArgs,
             )
         : db
             .prepare(
-              `INSERT INTO recipes(id,organization_id,name,variant_id,yield_units,packaging_cents,labor_cents,overhead_cents,margin_bps,active,mutation_id${ready ? ',unmeasured_bps' : ''}) VALUES(?,?,?,?,?,?,?,?,?,?,?${ready ? ',COALESCE(?,2000)' : ''})`,
+              `INSERT INTO recipes(id,organization_id,name,variant_id,yield_units,packaging_cents,labor_cents,overhead_cents,margin_bps,active,mutation_id${ready ? ',unmeasured_bps' : ''}${masses ? ',kind,yield_grams_milli' : ''}) SELECT ?,?,?,?,?,?,?,?,?,?,?${ready ? ',COALESCE(?,2000)' : ''}${masses ? ',?,?' : ''} WHERE 1=1${guard}`,
             )
             .bind(
               entity,
               org,
-              d.name,
-              d.variant_id,
-              d.yield_units,
-              d.packaging_cents,
-              d.labor_cents,
-              d.overhead_cents,
-              d.margin_bps,
-              +d.active,
+              ...columns,
               nonce,
               ...unmeasured,
+              ...(masses ? [d.kind, d.yield_grams_milli ?? null] : []),
+              ...guardArgs,
             ),
       rest: (g, args) => [
         db
@@ -572,7 +865,7 @@ export async function recipes(
           .bind(org, entity, ...args),
         db
           .prepare(
-            `INSERT INTO recipe_components(organization_id,recipe_id,supply_id,quantity_milli${basis ? ',quantity_basis' : ''}) SELECT ?,?,json_extract(value,'$.supply_id'),json_extract(value,'$.quantity_milli')${basis ? ",json_extract(value,'$.quantity_basis')" : ''} FROM json_each(?) WHERE ${g}`,
+            `INSERT INTO recipe_components(organization_id,recipe_id,supply_id,quantity_milli${basis ? ',quantity_basis' : ''}${masses ? ',mass_recipe_id' : ''}) SELECT ?,?,json_extract(value,'$.supply_id'),json_extract(value,'$.quantity_milli')${basis ? ",json_extract(value,'$.quantity_basis')" : ''}${masses ? ",json_extract(value,'$.mass_recipe_id')" : ''} FROM json_each(?) WHERE ${g}`,
           )
           .bind(org, entity, JSON.stringify(components), ...args),
       ],

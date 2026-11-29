@@ -138,6 +138,14 @@ export function ifoodPrice(
     divisor_bps: divisorBps,
   };
 }
+export interface WeightMassPart {
+  name: string;
+  grams_per_batch_milli: number;
+  flavor_yield_units: number;
+  mass_yield_grams_milli: number;
+  mass_batch_cents: number | null;
+}
+
 /** Leitura pura: custos atuais, sem pedidos, preços de catálogo ou efeitos financeiros. */
 export function calculateWeightKit(
   data: WeightRecipeData,
@@ -146,6 +154,7 @@ export function calculateWeightKit(
   supplies: WeightSupply[],
   optional: string[] = [],
   margin = data.margin_bps,
+  masses: WeightMassPart[] = [],
 ) {
   const byId = new Map(supplies.map((s) => [s.id, s])),
     missing: string[] = [],
@@ -206,12 +215,27 @@ export function calculateWeightKit(
   } catch (e) {
     missing.push((e as Error).message);
   }
+  const massYield = BigInt(masses[0]?.flavor_yield_units ?? 1);
+  const doughWeight = BigInt((kit.dough_weight_grams ?? 0) * 1000) * massYield;
+  const coveredWeight = masses.reduce(
+    (sum, m) => sum + BigInt(m.grams_per_batch_milli),
+    0n,
+  );
+  const remainingWeight = doughWeight - coveredWeight;
+  if (masses.length && remainingWeight < 0n)
+    missing.push('As massas da ficha de sabor excedem o peso de massa do kit.');
   const batch = data.components
     .filter((c) => c.group !== 'finish')
     .map((c) => {
+      const quantity =
+        c.group === 'dough' && masses.length
+          ? remainingWeight <= 0n
+            ? 0
+            : ceil(BigInt(c.quantity_milli) * remainingWeight, doughWeight)
+          : c.quantity_milli;
       const cents = cost(
         c.supply_id,
-        c.quantity_milli,
+        quantity,
         c.group === 'dough' ? 'Massa' : 'Custo por receita',
       );
       details.push({
@@ -222,13 +246,32 @@ export function calculateWeightKit(
       });
       return cents;
     });
-  const hasDough = data.components.some((c) => c.group === 'dough');
+  const linkedCosts = masses.map((m) => {
+    const cents =
+      m.mass_batch_cents === null
+        ? null
+        : ceil(
+            BigInt(m.grams_per_batch_milli) * BigInt(m.mass_batch_cents),
+            BigInt(m.mass_yield_grams_milli) * BigInt(m.flavor_yield_units),
+          );
+    if (cents === null) missing.push('Massa sem custo ou inativa: ' + m.name);
+    details.push({ group: 'dough', name: m.name, cents, estimated: false });
+    return cents;
+  });
+  const hasDough =
+    (masses.length > 0 && remainingWeight === 0n) ||
+    data.components.some((c) => c.group === 'dough');
   if (!hasDough) missing.push('Massa não informada na ficha.');
   const batchCost = hasDough ? sum(batch) : null,
     massUnit =
       batchCost === null || !yieldResult
         ? null
-        : ceil(BigInt(batchCost), BigInt(yieldResult.units));
+        : remainingWeight < 0n && masses.length
+          ? null
+          : sum([
+              ceil(BigInt(batchCost), BigInt(yieldResult.units)),
+              ...linkedCosts,
+            ]);
   const finish = data.components
     .filter((c) => c.group === 'finish')
     .map((c) => {
@@ -340,7 +383,10 @@ export function calculateWeightKit(
   return {
     kit,
     yield: yieldResult,
-    recipe_cents: batchCost,
+    recipe_cents:
+      masses.length && massUnit !== null && yieldResult
+        ? bounded(BigInt(massUnit) * BigInt(yieldResult.units))
+        : batchCost,
     mass_unit_cents: massUnit,
     unit_cost_cents: unit,
     packaging_cents: packaging,

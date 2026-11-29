@@ -21,6 +21,8 @@ export const recipeSchema = z
   .object({
     name: z.string().trim().min(1).max(120),
     variant_id: z.uuid().nullable(),
+    kind: z.enum(['flavor', 'mass']).default('flavor'),
+    yield_grams_milli: quantity.max(1000000000).nullable().optional(),
     yield_units: z.number().int().positive().max(1000000),
     packaging_cents: cents,
     labor_cents: cents,
@@ -33,11 +35,16 @@ export const recipeSchema = z
       .array(
         z
           .object({
-            supply_id: z.uuid(),
+            supply_id: z.uuid().nullish(),
+            mass_recipe_id: z.uuid().nullish(),
             quantity_milli: quantity,
             quantity_basis: z.enum(['batch', 'unit']).optional(),
           })
-          .strict(),
+          .strict()
+          .refine(
+            (c) => Boolean(c.supply_id) !== Boolean(c.mass_recipe_id),
+            'Escolha um insumo ou uma massa.',
+          ),
       )
       .min(1)
       .max(50),
@@ -45,9 +52,28 @@ export const recipeSchema = z
   .strict()
   .refine(
     (r) =>
-      new Set(r.components.map((c) => c.supply_id)).size ===
-      r.components.length,
-    'Insumo repetido.',
+      new Set(
+        r.components.map((c) =>
+          c.supply_id ? `s:${c.supply_id}` : `m:${c.mass_recipe_id}`,
+        ),
+      ).size === r.components.length,
+    'Componente repetido.',
+  )
+  .refine(
+    (r) =>
+      r.kind === 'mass'
+        ? !!r.yield_grams_milli &&
+          !r.variant_id &&
+          !r.margin_bps &&
+          !r.packaging_cents &&
+          !r.labor_cents &&
+          !r.overhead_cents &&
+          !r.unmeasured_bps &&
+          r.components.every(
+            (c) => !c.mass_recipe_id && c.quantity_basis !== 'unit',
+          )
+        : r.yield_grams_milli == null,
+    'Ficha de massa rende gramas e aceita somente insumos no lote.',
   );
 export const ceilDivide = (a: bigint, b: bigint) => {
   if (b <= 0n || a < 0n) throw Error('Divisão inválida.');
@@ -59,7 +85,8 @@ export function safeQuantity(value: bigint) {
   return Number(value);
 }
 export interface CostComponent {
-  supply_id: string;
+  supply_id: string | null;
+  mass_recipe_id?: string | null;
   name: string;
   quantity_milli: number;
   quantity_basis?: RecipeQuantityBasis;
@@ -92,7 +119,12 @@ export function estimateRecipe(
   const ingredient_costs = components.map((c) => {
     if (c.pack_cost_cents === null || !c.supply_active) {
       missing.push(c.name);
-      return { supply_id: c.supply_id, batch_cents: null, unit_cents: null };
+      return {
+        supply_id: c.supply_id,
+        mass_recipe_id: c.mass_recipe_id,
+        batch_cents: null,
+        unit_cents: null,
+      };
     }
     const batch = recipeIngredientCost(
       recipeBatchQuantity(
@@ -106,6 +138,7 @@ export function estimateRecipe(
     ingredientTotal += batch;
     return {
       supply_id: c.supply_id,
+      mass_recipe_id: c.mass_recipe_id,
       batch_cents: safeQuantity(batch),
       unit_cents: safeQuantity(byYield(batch)),
     };
