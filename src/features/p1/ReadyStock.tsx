@@ -143,6 +143,7 @@ export function ReadyStock() {
               {(Object.keys(choices) as (keyof typeof choices)[]).map((key) => (
                 <Button
                   key={key}
+                  className={key === 'sale' ? 'ready-ifood-action' : undefined}
                   aria-label={
                     key === 'produce' ? 'Registrar doces prontos' : undefined
                   }
@@ -308,9 +309,10 @@ function FormActions({
   sale?: boolean;
 }) {
   return (
-    <div className="ready-actions">
+    <div className={sale ? 'ready-sale-actions' : 'ready-actions'}>
       <Button
         type="submit"
+        className={sale ? 'ready-ifood-action' : undefined}
         variant={sale ? 'danger' : 'primary'}
         disabled={disabled || busy}
         loading={busy}
@@ -551,6 +553,7 @@ function Produce({
           <div className="ready-kit-row">
             <QuantityField
               label="Quantidade"
+              steppers={false}
               value={quantity}
               min={1}
               max={100000}

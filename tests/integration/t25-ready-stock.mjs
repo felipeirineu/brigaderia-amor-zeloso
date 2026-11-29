@@ -144,6 +144,26 @@ try {
     409,
     'não estorna se deixaria negativo',
   );
+  await call(
+    path,
+    { action: 'repack', lot: lot(individual), quantity: 2 },
+    'POST',
+    operator,
+  );
+  assert.equal(
+    (await read()).items.some((r) => r.item.kind === 'unit'),
+    false,
+  );
+  stock = (await read()).items.find((r) => r.item.kind === 'box');
+  assert.equal(stock.quantity, 2);
+  await call(
+    path,
+    { action: 'repack', lot: lot(stock), quantity: 1 },
+    'POST',
+    operator,
+  );
+  individual = (await read()).items.find((r) => r.item.kind === 'unit');
+  stock = (await read()).items.find((r) => r.item.kind === 'box');
   assert.equal((await request(reverse(initial.id), outside)).status, 404);
   const sale = {
     action: 'sale',
@@ -151,6 +171,23 @@ try {
     gross_cents: 200,
     external_number: 'DEMO-25',
   };
+  assert.equal(
+    (
+      await request(
+        { ...sale, lines: [...sale.lines, { ...lot(stock), quantity: 2 }] },
+        operator,
+      )
+    ).status,
+    409,
+  );
+  assert.deepEqual(
+    (await read()).items.find((r) => r.id === individual.id),
+    individual,
+  );
+  assert.deepEqual(
+    (await read()).items.find((r) => r.id === stock.id),
+    stock,
+  );
   const results = await Promise.all([
     request(sale, operator),
     request(sale, operator),
@@ -167,6 +204,12 @@ try {
     profit_cents: 64,
     loss_units: 0,
   });
+  const exportResult = await call(
+    `p1/reports.csv?format=json&kind=ifood&from=${today}&to=${today}`,
+    undefined,
+    'GET',
+  );
+  assert.deepEqual(exportResult.rows, [[1, 1, 200, 56, 64, 0]]);
   assert.equal((await report()).orders_count, 0);
   assert.equal((await report()).receivable_cents, 0);
   await call(path, reverse(sold.id), 'POST', operator);

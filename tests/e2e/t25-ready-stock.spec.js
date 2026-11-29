@@ -12,6 +12,7 @@ test('T25 registra produção, trocas, venda e perda de pronta-entrega', async (
     p1Enabled: true,
   });
   const context = await browser.newContext({
+    locale: 'pt-BR',
     viewport:
       info.project.name === 'chromium-desktop'
         ? { width: 1440, height: 900 }
@@ -71,9 +72,15 @@ test('T25 registra produção, trocas, venda e perda de pronta-entrega', async (
         has: page.getByRole('heading', { name: title, exact: true }),
       });
     const stock = page.getByRole('region', { name: 'Doces prontos' });
-    await stock
-      .getByRole('button', { name: 'Registrar doces prontos', exact: true })
-      .click();
+    const open = stock.getByRole('button', {
+      name: 'Registrar doces prontos',
+      exact: true,
+    });
+    await expect(open).toHaveText('+ Prontos');
+    await open.click();
+    await expect(
+      page.getByRole('dialog', { name: 'Registrar doces prontos' }),
+    ).toBeVisible();
     const produce = formWithTitle('Registrar doces prontos');
     await produce
       .getByRole('combobox', { name: 'Sabor e variante' })

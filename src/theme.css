@@ -3248,3 +3248,12 @@ body:has(.mix-sheet) {
   font-weight: 700;
   border: 0;
 }
+.ready-ifood-action.az-button {
+  background: var(--az-error-ink);
+  color: var(--az-surface);
+  border-color: var(--az-error-ink);
+}
+.ready-sale-actions {
+  display: grid;
+  gap: var(--az-space-2);
+}
