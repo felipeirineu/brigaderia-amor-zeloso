@@ -57,7 +57,7 @@ test('T19 mostra lote, custo por doce e altera o percentual da ficha', async ({
     await expect(table.getByRole('row', { name: /Custo total/ })).toContainText(
       /60,20.*1,20/,
     );
-    await expect(card.getByText('Preço sugerido por doce')).toBeVisible();
+    await expect(card.getByText('Venda direta, por doce')).toBeVisible();
     await expect(card.getByText(/Na caixa de 2/)).toBeVisible();
     const capture = async (name, target) => {
       if (

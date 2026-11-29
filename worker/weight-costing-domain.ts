@@ -1,4 +1,14 @@
 import { z } from 'zod';
+import { maxIfoodDivisorBps, minIfoodDivisorBps } from '../shared/ifood-price';
+
+const divisor = z
+  .number()
+  .int()
+  .min(minIfoodDivisorBps)
+  .max(maxIfoodDivisorBps);
+export const ifoodSettingsSchema = z
+  .object({ version: z.number().int().min(0), divisor_bps: divisor })
+  .strict();
 const positive = z.number().int().min(1).max(1000000000000),
   size = z.number().int().min(1).max(500);
 export const weightRecipeSchema = z
@@ -94,7 +104,7 @@ export const costingSettingsSchema = z
     data: z
       .object({
         overhead_bps: z.number().int().min(0).max(100000),
-        ifood_divisor_bps: z.number().int().min(1).max(10000),
+        ifood_divisor_bps: divisor,
         ifood_packaging_supply_id: z.uuid().nullable(),
         ifood_label_supply_id: z.uuid().nullable(),
         ifood_bag_supply_id: z.uuid().nullable(),

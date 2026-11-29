@@ -620,6 +620,7 @@ try {
     'p1/kit-settings',
     'p1/weight-recipes',
     'p1/costing-settings',
+    'p1/ifood-settings',
     'p1/push',
     'p1/reports',
     'p1/reports.csv',
@@ -1224,6 +1225,15 @@ try {
     ['p1/costing-settings', 'PUT', costSettings, true],
     ['p1/costing-settings/' + t.org, 'GET', undefined, false],
     ['p1/costing-settings/' + t.org, 'PUT', costSettings, true],
+    ['p1/ifood-settings', 'GET', undefined, true],
+    ['p1/ifood-settings', 'PUT', { version: 0, divisor_bps: 7200 }, true],
+    ['p1/ifood-settings/' + t.org, 'GET', undefined, true],
+    [
+      'p1/ifood-settings/' + t.org,
+      'PUT',
+      { version: 0, divisor_bps: 7200 },
+      true,
+    ],
   ]) {
     ok(
       (await t.request(path, { method, data })).status === 401,
@@ -1239,7 +1249,7 @@ try {
             key: crypto.randomUUID(),
           })
         ).status === 403,
-        path + ' escrita só owner',
+        path + ' só owner',
       );
     if (path.includes(weightRecipe) || path.endsWith(t.org))
       ok(

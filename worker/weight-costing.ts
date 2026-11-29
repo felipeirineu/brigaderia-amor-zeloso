@@ -10,7 +10,12 @@ import {
 } from '../shared/weight-costing';
 import type { Kit } from '../shared/kits';
 import {
+  defaultIfoodDivisorBps,
+  isIfoodDivisorBps,
+} from '../shared/ifood-price';
+import {
   costingSettingsSchema,
+  ifoodSettingsSchema,
   weightRecipeSchema,
 } from './weight-costing-domain';
 import { ownerOnly, p1Mutation } from './p1-common';
@@ -46,12 +51,65 @@ export async function readCostingSettings(db: D1Database, org: string) {
     )
     .bind(org, org)
     .first<{ data: string; version: number }>();
-  return {
-    data: r
-      ? (JSON.parse(r.data) as CostingSettings)
-      : defaultCostingSettings(),
-    version: r?.version ?? 0,
-  };
+  const data = r
+    ? (JSON.parse(r.data) as CostingSettings)
+    : defaultCostingSettings();
+  if (!isIfoodDivisorBps(data.ifood_divisor_bps))
+    data.ifood_divisor_bps = defaultIfoodDivisorBps;
+  return { data, version: r?.version ?? 0 };
+}
+
+export async function ifoodSettings(
+  req: Request,
+  db: D1Database,
+  a: Actor,
+  id?: string,
+) {
+  const org = a.organization_id;
+  if ((id && id !== org) || new URL(req.url).pathname.split('/').length > 5)
+    throw new HttpError(404, 'Configuração não encontrada.');
+  ownerOnly(a);
+  const supported = await weightCostingReady(db);
+  if (req.method === 'GET') {
+    const settings = supported ? await readCostingSettings(db, org) : null;
+    return json({
+      supported,
+      version: settings?.version ?? 0,
+      divisor_bps: settings?.data.ifood_divisor_bps ?? defaultIfoodDivisorBps,
+    });
+  }
+  if (req.method !== 'PUT') throw new HttpError(405, 'Método não permitido.');
+  if (!supported)
+    throw new HttpError(503, 'Preço no iFood aguarda a migração 0023.');
+  return p1Mutation(req, db, a, async (raw, nonce) => {
+    const { version, divisor_bps } = ifoodSettingsSchema.parse(raw);
+    return {
+      table: 'costing_settings',
+      id: org,
+      action: 'costing.ifood_divisor_saved',
+      response: { id: org },
+      first: version
+        ? db
+            .prepare(
+              "UPDATE costing_settings SET data=json_set(data,'$.ifood_divisor_bps',?),version=version+1,mutation_id=? WHERE organization_id=? AND id=? AND version=?",
+            )
+            .bind(divisor_bps, nonce, org, org, version)
+        : db
+            .prepare(
+              'INSERT OR IGNORE INTO costing_settings(organization_id,id,data,mutation_id) VALUES(?,?,?,?)',
+            )
+            .bind(
+              org,
+              org,
+              JSON.stringify({
+                ...defaultCostingSettings(),
+                ifood_divisor_bps: divisor_bps,
+              }),
+              nonce,
+            ),
+      rest: () => [],
+    };
+  });
 }
 /** Usado também pelo cadastro de insumos: quantidade nunca troca de unidade silenciosamente. */
 export async function weightSupplyInUse(

@@ -14,6 +14,7 @@ import {
 import { api } from '../api';
 import { useRemote, Failure } from '../operations/common';
 import { compressPhoto } from './photo';
+import { IfoodSettings } from '../p1/IfoodSettings';
 function Editor({
   customer,
   company = false,
@@ -227,12 +228,22 @@ export function SiteEditor() {
     <Failure message={c.error} />
   );
 }
-export function CompanyEditor() {
-  const ctx = useField();
-  return ctx?.data?.role === 'owner' ? (
-    <Editor company customer={{ id: 'company', name: '' }} />
+export function CompanyEditor({
+  field,
+  p1,
+  owner,
+}: {
+  field: boolean;
+  p1: boolean;
+  owner: boolean;
+}) {
+  return owner ? (
+    <>
+      {p1 && <IfoodSettings />}
+      {field && <Editor company customer={{ id: 'company', name: '' }} />}
+    </>
   ) : (
-    <p>Somente administrador configura o endereço da empresa.</p>
+    <p>Somente administrador configura os dados da empresa.</p>
   );
 }
 export function SiteInfo({ id, name }: { id: string; name: string }) {

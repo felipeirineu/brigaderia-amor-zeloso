@@ -3026,6 +3026,32 @@ body:has(.mix-sheet) {
   font-variant-numeric: tabular-nums;
 }
 
+.recipe-ifood-prices div,
+.recipe-ifood-prices div:last-child {
+  border: 2px solid var(--az-error-ink);
+  background: var(--az-surface);
+  color: var(--az-ink);
+  overflow-wrap: anywhere;
+}
+.recipe-ifood-prices dd:not(.recipe-ifood-formula) {
+  margin-block: var(--az-space-1);
+  font-size: 1.18rem;
+}
+.recipe-ifood-prices .recipe-ifood-formula {
+  color: var(--az-error-ink);
+  font-size: 0.81rem;
+  font-weight: 500;
+}
+.recipe-ifood-note {
+  color: var(--az-muted);
+}
+.company-ifood-form {
+  max-inline-size: 40rem;
+}
+.company-ifood-form p {
+  margin-block: 0;
+}
+
 .recipe-quantity-basis {
   display: flex;
   align-items: center;

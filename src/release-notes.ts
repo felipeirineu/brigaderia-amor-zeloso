@@ -8,6 +8,13 @@ export const releaseNotes = [
     ],
   },
   {
+    version: '1.10.0',
+    items: [
+      'A ficha sugere o preço no iFood por doce e pela embalagem vinculada.',
+      'Em Mais → Empresa, o administrador ajusta a comissão usada nas fichas e no custo por peso.',
+    ],
+  },
+  {
     version: '1.9.0',
     items: [
       'Registre doces recolhidos no pedido. O app desconta as reposições da cobrança.',

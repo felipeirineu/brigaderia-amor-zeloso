@@ -10,6 +10,10 @@ import { SkeletonList } from '../../components/Skeleton';
 import { Button } from '../../components/Button';
 import { MoneyField, QuantityField } from '../../components/NumericInputs';
 import { priceForMargin } from '../../../shared/costing';
+import {
+  formatIfoodDivisor,
+  ifoodPriceCents,
+} from '../../../shared/ifood-price';
 import { useRef, useState } from 'react';
 
 import { Failure, useRemote } from '../operations/common';
@@ -29,6 +33,7 @@ interface Recipe {
   id: string;
   name: string;
   variant_id: string | null;
+  variant_label: string | null;
   yield_units: number;
   packaging_cents: number;
   labor_cents: number;
@@ -231,6 +236,7 @@ export function Recipes({
       unmeasured_supported: boolean;
       quantity_basis_supported: boolean;
       mass_recipes_supported: boolean;
+      ifood_divisor_bps: number;
     }>('p1/recipes'),
     supplies = useRemote<{ items: Supply[] }>('p1/supplies'),
     products = useRemote<
@@ -666,7 +672,10 @@ export function Recipes({
                 Rende {r.yield_units} doces · margem{' '}
                 {(r.margin_bps / 100).toLocaleString('pt-BR')}%.
               </p>
-              <RecipeCostTable recipe={r} />
+              <RecipeCostTable
+                recipe={r}
+                ifoodDivisor={view.data!.ifood_divisor_bps}
+              />
             </>
           )}
           {view.data!.role === 'owner' && (
@@ -729,7 +738,13 @@ export function Recipes({
   );
 }
 
-function RecipeCostTable({ recipe: r }: { recipe: Recipe }) {
+function RecipeCostTable({
+  recipe: r,
+  ifoodDivisor,
+}: {
+  recipe: Recipe;
+  ifoodDivisor: number;
+}) {
   const estimate = r.estimate;
   const amount = (cents: number | null) =>
     cents === null ? '—' : money(cents);
@@ -830,10 +845,32 @@ function RecipeCostTable({ recipe: r }: { recipe: Recipe }) {
               <dd>{amount(estimate.suggested_batch_cents)}</dd>
             </div>
             <div>
-              <dt>Preço sugerido por doce</dt>
+              <dt>Venda direta, por doce</dt>
               <dd>{amount(estimate.suggested_unit_cents)}</dd>
             </div>
           </dl>
+          {estimate.suggested_unit_cents !== null && (
+            <>
+              <dl className="recipe-suggested-prices recipe-ifood-prices">
+                <IfoodPrice
+                  label="iFood, por doce"
+                  directCents={estimate.suggested_unit_cents}
+                  divisor={ifoodDivisor}
+                />
+                {r.variant_label && estimate.suggested_price_cents !== null && (
+                  <IfoodPrice
+                    label={`iFood, ${r.variant_label}`}
+                    directCents={estimate.suggested_price_cents}
+                    divisor={ifoodDivisor}
+                  />
+                )}
+              </dl>
+              <p className="recipe-ifood-note">
+                Seu lucro continua o mesmo: a diferença cobre a comissão do
+                iFood.
+              </p>
+            </>
+          )}
           {estimate.suggested_price_cents !== null ? (
             <p>
               Na caixa de {r.units_per_box}:{' '}
@@ -915,6 +952,26 @@ function MassCostTable({ recipe }: { recipe: Recipe }) {
         </p>
       )}
     </>
+  );
+}
+
+function IfoodPrice({
+  label,
+  directCents,
+  divisor,
+}: {
+  label: string;
+  directCents: number;
+  divisor: number;
+}) {
+  return (
+    <div>
+      <dt>{label}</dt>
+      <dd>{money(ifoodPriceCents(directCents, divisor))}</dd>
+      <dd className="recipe-ifood-formula">
+        {money(directCents)} ÷ {formatIfoodDivisor(divisor)}
+      </dd>
+    </div>
   );
 }
 

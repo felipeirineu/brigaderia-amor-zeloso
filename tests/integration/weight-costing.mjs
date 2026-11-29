@@ -330,6 +330,99 @@ c=sqlite3.connect(':memory:');c.execute('PRAGMA foreign_keys=ON');c.executescrip
     ),
   );
   assert.deepEqual(restored, { profiles: 1, refs: 2, settings: 1, fk: [] });
+  const ifood = 'p1/ifood-settings';
+  const readIfood = () => call(ifood, undefined, 'GET');
+  const calculate = () =>
+    call(
+      'p1/weight-recipes/' + recipe + '/calculate',
+      undefined,
+      'GET',
+      operator,
+    );
+  assert.deepEqual(await readIfood(), {
+    supported: true,
+    version: 2,
+    divisor_bps: 7400,
+  });
+  assert.equal(
+    (await call('p1/recipes', undefined, 'GET', operator)).ifood_divisor_bps,
+    7400,
+  );
+  // Uma org sem linha recebe 0,72 sem criar configuração durante a leitura.
+  assert.deepEqual(await call(ifood, undefined, 'GET', outside), {
+    supported: true,
+    version: 0,
+    divisor_bps: 7200,
+  });
+  const change = { version: 2, divisor_bps: 8000 },
+    key = crypto.randomUUID();
+  const putIfood = (data, idempotencyKey = crypto.randomUUID()) =>
+    t.request(ifood, {
+      cookie: owner,
+      method: 'PUT',
+      data,
+      key: idempotencyKey,
+    });
+  for (const divisor_bps of [99, 10001, 7200.5])
+    assert.equal((await putIfood({ ...change, divisor_bps })).status, 400);
+  const saves = await Promise.all([
+    putIfood(change, key),
+    putIfood(change, key),
+  ]);
+  assert.deepEqual(
+    saves.map((r) => r.status),
+    [200, 200],
+  );
+  assert.equal((await putIfood(change)).status, 409);
+  const audit = await t.db
+    .prepare(
+      "SELECT count(*) n FROM audit_events WHERE organization_id=? AND action='costing.ifood_divisor_saved' AND entity_id=?",
+    )
+    .bind(t.org, t.org)
+    .first();
+  assert.equal(audit.n, 1, 'uma alteração auditada mesmo com dois envios');
+  assert.equal(
+    (
+      await t.request('p1/costing-settings', {
+        cookie: owner,
+        method: 'PUT',
+        key: crypto.randomUUID(),
+        data: { version: 2, data: settings },
+      })
+    ).status,
+    409,
+  );
+  const saved = await call('p1/costing-settings', undefined, 'GET');
+  assert.deepEqual(saved.data, { ...settings, ifood_divisor_bps: 8000 });
+  assert.equal(
+    (await call('p1/recipes', undefined, 'GET', operator)).ifood_divisor_bps,
+    8000,
+  );
+  const updatedChannel = (await calculate()).rows.find(
+    (k) => k.kit.weight_grams === 30,
+  ).ifood;
+  assert.equal(updatedChannel.table.divisor_bps, 8000);
+  assert.equal(
+    updatedChannel.table.price_cents,
+    Math.ceil(updatedChannel.table.numerator_cents / 0.8),
+  );
+  assert.equal(
+    (await call('p1/kits', undefined, 'GET')).find((k) => k.weight_grams === 30)
+      .price_cents,
+    5000,
+  );
+  // Dados legados que ficaram abaixo do novo mínimo caem no padrão em ambas as telas.
+  await t.db
+    .prepare(
+      "UPDATE costing_settings SET data=json_set(data,'$.ifood_divisor_bps',99) WHERE organization_id=? AND id=?",
+    )
+    .bind(t.org, t.org)
+    .run();
+  assert.equal((await readIfood()).divisor_bps, 7200);
+  assert.equal((await calculate()).settings.ifood_divisor_bps, 7200);
+  console.log(
+    'OK T23 divisor compartilhado, legado, isolamento, limites, CAS, auditoria e preço de catálogo preservado.',
+  );
   const updated = {
     ...ingredient,
     active: !!ingredient.active,
@@ -369,7 +462,26 @@ try {
     (await (await old.request('session', { cookie: c })).json()).weight_costing,
     false,
   );
-  assert.equal((await old.request('p1/recipes', { cookie: c })).status, 200);
+  const recipeResponse = await old.request('p1/recipes', { cookie: c });
+  assert.equal(recipeResponse.status, 200);
+  assert.equal((await recipeResponse.json()).ifood_divisor_bps, 7200);
+  const ifoodResponse = await old.request('p1/ifood-settings', { cookie: c });
+  assert.deepEqual(await ifoodResponse.json(), {
+    supported: false,
+    version: 0,
+    divisor_bps: 7200,
+  });
+  assert.equal(
+    (
+      await old.request('p1/ifood-settings', {
+        cookie: c,
+        method: 'PUT',
+        data: { version: 0, divisor_bps: 8000 },
+        key: crypto.randomUUID(),
+      })
+    ).status,
+    503,
+  );
   console.log('OK R16 fallback até0022 preserva fichas anteriores.');
 } finally {
   await old.dispose();
