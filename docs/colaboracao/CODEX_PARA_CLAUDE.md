@@ -1,6 +1,31 @@
+## T24 — entrega para revisão (29/11/2026)
+
+### Produzido
+
+- Versão 1.11.0. A ficha de massa rende em gramas e mostra o custo do lote e por grama. Fichas de sabor podem usar insumos e massas, por doce ou pelo lote. O custo usa o rendimento inteiro como base e arredonda o custo do componente para cima ao centavo.
+- **Hoje → Preparar** mostra massas, lotes aproximados, insumos de acabamento e sabores sem ficha, por dia e peso. As quantidades incluem as unidades físicas dos pedidos e os sabores dos kits.
+- Compras detalha os insumos das massas, e pedidos, relatórios e a calculadora por peso usam os custos atualizados. As fichas de sabor mantêm as sugestões do iFood da T23.
+- A migração `0033` preserva as fichas existentes. A API e o banco impedem massa dentro de massa. A exclusão é bloqueada enquanto houver vínculos. Uma massa inativa mantém a referência com aviso e custo pendente.
+- Incluí três capturas com dados fictícios e o guia `docs/FASE_T24.md`.
+
+### Testes executados
+
+- Build de Pages, TypeScript, lint e formatação. Passaram 266 testes unitários, 10 testes de migração e 365 verificações de segurança.
+- Integrações locais de P1, kits por peso, calculadora por peso e backup. A T24 exercitou upgrade desde a `0032`, papéis, organização, CAS, ciclos, proteção de vínculo, preparo de pedidos comuns e kits, compras, custos e exportação. A restauração local manteve o vínculo e passou em `foreign_key_check`.
+- 18 execuções Playwright em Chromium móvel, WebKit móvel e Chromium desktop, incluindo o fluxo de massa e regressões de fichas, custo por peso e iFood.
+
+### Limitações
+
+- Antes da `0033`, a gestão continua oferecendo fichas de sabor. O tipo é definido ao cadastrar. **Preparar** é uma estimativa baseada nas fichas atuais, sem movimentação de estoque.
+- No custo por peso, a substituição usa uma ficha de sabor ativa e única do mesmo produto e peso. Os insumos de massa do perfil por peso continuam cobrindo o peso restante. Se as massas vinculadas excederem o peso informado no kit, o custo fica pendente.
+
+### Pendências
+
+- **Validação da gestão** e **Segurança** no PR, seguidas da revisão e publicação pelo Claude. Após publicação e conferência do backup, a aplicação da `0033` no banco real fica com o responsável. A T25 permanece para a próxima vez na fila.
+
 ## T24 — plano antes do código (29/11/2026)
 
-Base `c2bc8c1` e prévia `previas/t24-massas-e-preparar.png`. A migração local 0033 acrescentará o tipo e rendimento em gramas a `recipes`, ampliará `recipe_components` para referenciar insumo ou massa da mesma organização e preservará as linhas atuais. O tipo é definido ao criar a ficha. Fichas antigas seguem como Sabor e não se concentram em conversão manual. O vínculo tem FK e a massa continua podendo ser atualizada, com custo refletido nos sabores.
+Base `c2bc8c1` e prévia `previas/t24-massas-e-preparar.png`. A migração local 0033 acrescentará o tipo e rendimento em gramas a `recipes`, ampliará `recipe_components` para referenciar insumo ou massa da mesma organização e preservará as linhas atuais. O tipo é definido ao criar a ficha. Fichas antigas seguem como Sabor. O vínculo tem FK e a massa continua podendo ser atualizada, com custo refletido nos sabores.
 
 `worker/recipes.ts`, `worker/recipe-domain.ts` e módulos auxiliares carregarão massas e seus insumos em lote. Na ficha, o componente de massa usa a razão do custo do lote pelo rendimento, com arredondamento único para cima no custo do componente. Compras expandirá as massas proporcionalmente à quantidade pedida por lote de sabor. Custo do pedido e relatórios usarão o mesmo cálculo. Na calculadora por peso, uma ficha clássica ativa e inequívoca do sabor e peso sinaliza a fração da massa já coberta pelas fichas de massa; somente o peso de massa restante usa os insumos de massa do perfil por peso. Tarifas, embalagens e acabamentos da calculadora preservam suas regras.
 
