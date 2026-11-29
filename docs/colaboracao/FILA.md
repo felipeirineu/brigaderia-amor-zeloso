@@ -5,7 +5,7 @@
 
 ## VEZ
 
-`VEZ: CODEX` — **T23** (preço sugerido no iFood; prévia aprovada pelo Felipe em 29/11). Próximas, ainda sem prévia: T24 massas como fichas + "Preparar" na produção; T25 estoque de doces prontos + vendas iFood; T26 entrega parcial com sobra voltando ao estoque.
+`VEZ: CODEX` — **T24** (massas como fichas + "Preparar"; prévia aprovada em 29/11). T23 entregue no PR #32 (Claude publica). Depois: T25 (pronta-entrega + iFood). T26 (entrega parcial) aguarda resposta do Tiago e prévia.
 
 **Pendência do Claude (pedido do Felipe, 22/11):** quando os pedidos do Tiago estiverem publicados (1.4.4 cadastro no computador, T18, T20, T19), escrever para o Felipe uma mensagem curta de WhatsApp para o Tiago resumindo o que foi corrigido e adicionado, em linguagem simples e com onde encontrar cada coisa.
 
@@ -730,6 +730,33 @@ Pedido do Tiago: no iFood ele divide o preço de venda direta por 0,72 para mant
 - **Migração** só se precisar guardar a configuração (próximo número livre); schema antigo = 0,72 sem salvar.
 - Testes: unitários (divisão, arredondamento, 1,00, limites), integração (papéis, CAS, schema antigo, custo por peso usando o mesmo divisor) e E2E (ficha e configuração). Capturas `t23-*.png` só com DEMONSTRAÇÃO.
 - Versão **1.10.0**.
+
+### T24 — Massas como fichas e bloco "Preparar" (prévia `previas/t24-massas-e-preparar.png` **aprovada pelo Felipe em 29/11**)
+
+Pedido do Tiago: sabores usam massas (ex.: 50% massa branca + 50% tradicional; prestígio com massa tradicional + massa de beijinho) e a produção do dia deve dizer quanto de massa e confeito preparar. Siga a prévia. (Resposta do Tiago sobre "lote de massa com rendimento em gramas" pendente; o desenho vale de qualquer forma.)
+
+1. **Tipo da ficha:** "Sabor (rende doces)" | "Massa (rende gramas)". Ficha de massa: rendimento em **g por lote**, ingredientes (insumos), custo do lote e **custo por grama**; sem preço sugerido/margem/iFood. Fichas existentes = Sabor.
+2. **Componente de ficha de sabor:** escolher **Insumo** ou **Massa**. Massa: quantidade em g, "por doce" ou "no lote" (T21). Custo = gramas no lote × custo por grama da massa (arredondamento documentado, sempre para cima ao centavo no total do componente). Muda a massa → sabores acompanham. Proibir ciclos (massa dentro de massa nesta versão: **não permitido**). Massa inativa/excluída usada por sabor: avisar e bloquear exclusão (como insumos).
+3. **Consulta da ficha:** linha da massa com etiqueta "Massa" e "10 g por doce · 400 g no lote".
+4. **Hoje → "Produzir hoje e amanhã":** bloco novo **"Preparar"**: total de cada massa (g e "≈ N lotes de X g") e de cada insumo de confeito/cobertura (componentes de insumo dos sabores do dia), somando as fichas dos doces do período (inclui kits pelos sabores). Sabores sem ficha: linha "sem ficha: Sabor X". Respeita o mesmo período e agrupamento do bloco atual.
+5. Lista de compras/consumo (T21) e custo do pedido/relatórios/custo por peso passam a abrir a massa em seus insumos.
+- **Migração** (próximo número livre): tipo da ficha (padrão sabor), rendimento em g para massas, e componente que referencia uma ficha de massa (insumo **ou** massa, exatamente um). Schema antigo = tudo sabor/insumo; salvar massa antes da migração é recusado com aviso. Backup/restauração.
+- Testes: unitários (custo por grama, conversões, arredondamento, ciclo), integração (CAS, papéis, exclusão bloqueada, backup, schema antigo) e E2E (criar massa, usar em sabor, Preparar no Hoje). Capturas `t24-*.png` só com DEMONSTRAÇÃO.
+- Versão **1.11.0**.
+
+### T25 — Pronta-entrega e vendas iFood (prévia `previas/t25-pronta-entrega-ifood.png` **aprovada pelo Felipe em 29/11**; fazer depois da T24)
+
+Pedido do Tiago: doces/kits feitos sem pedido para o iFood, com estoque e lançamento das vendas. Siga a prévia. **Validade opcional** (decisão para não depender da resposta do Tiago).
+
+1. **Mais → Pronta-entrega:** saldo por sabor + embalagem (individual, caixa vinculada, kit) + validade (quando informada); "vence amanhã"/"vencido" em destaque. Ações: **+ Produzi** (sabor/kit, embalagem, quantidade, validade opcional), **Venda iFood**, **Trocar embalagem** (ex.: 1 caixa de 12 → 12 individuais, e o inverso quando couber; mantém sabor e validade), **Perda / ajuste** (motivo obrigatório).
+2. Cada movimento é um evento auditado (quem, quando, motivo, mutation_id, CAS no saldo), desfazível por estorno (como o estoque de insumos). Saldo nunca negativo.
+3. **Venda iFood:** escolher itens do estoque; valor pré-preenchido pela sugestão da T23 (editável); nº do pedido iFood opcional; resumo valor − comissão (1 − divisor) − custo (fichas + embalagens) = lucro estimado. Registrar baixa o estoque e cria a venda no canal **iFood** (sem cliente; não entra em contas a receber). Sem integração com o iFood (lançamento manual, dizer isso na tela).
+4. **Relatórios:** vendas iFood separadas (pedidos, doces, valor, comissão estimada, lucro estimado) e "Perdas de pronta-entrega". Vendas diretas/revenda continuam como hoje.
+5. Produção para pronta-entrega agendada entra em "Produzir hoje e amanhã" e no "Preparar" (T24).
+6. Operadora pode lançar produção e vendas; perdas/ajustes e estorno conforme as regras atuais de estoque (documente).
+- **Migração** (próximo número livre): saldos e eventos de pronta-entrega e vendas do canal iFood. Backup/restauração. Schema antigo = tela indisponível com aviso.
+- Testes: unitários (saldo, troca de embalagem, lucro), integração (CAS, concorrência, estorno, papéis, backup, schema antigo) e E2E (produzir, vender, trocar embalagem, perda, relatório). Capturas `t25-*.png` só com DEMONSTRAÇÃO.
+- Versão **1.12.0**.
 
 ## Versões do app
 
