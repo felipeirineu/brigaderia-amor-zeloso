@@ -5,7 +5,7 @@
 
 ## VEZ
 
-`VEZ: FELIPE` — migração 0034 aplicada em 29/11 (34 aplicadas, 0 pendentes, 0 violações de chave). T26 (entrega parcial) aguarda resposta do Tiago e prévia. Fila do Codex vazia.
+`VEZ: CODEX` — **T26** (entrega parcial + degustação; prévia aprovada em 29/11).
 
 **Pendência do Claude (pedido do Felipe, 22/11):** quando os pedidos do Tiago estiverem publicados (1.4.4 cadastro no computador, T18, T20, T19), escrever para o Felipe uma mensagem curta de WhatsApp para o Tiago resumindo o que foi corrigido e adicionado, em linguagem simples e com onde encontrar cada coisa.
 
@@ -757,6 +757,21 @@ Pedido do Tiago: doces/kits feitos sem pedido para o iFood, com estoque e lança
 - **Migração** (próximo número livre): saldos e eventos de pronta-entrega e vendas do canal iFood. Backup/restauração. Schema antigo = tela indisponível com aviso.
 - Testes: unitários (saldo, troca de embalagem, lucro), integração (CAS, concorrência, estorno, papéis, backup, schema antigo) e E2E (produzir, vender, trocar embalagem, perda, relatório). Capturas `t25-*.png` só com DEMONSTRAÇÃO.
 - Versão **1.12.0**.
+
+### T26 — Entrega parcial e degustação (prévia `previas/t26-entrega-parcial.png` **aprovada pelo Felipe em 29/11**)
+
+Pedido do Tiago: na entrega o cliente pode não ficar com tudo; o que volta às vezes vai ao estoque, às vezes é perda, às vezes vai para degustação. Ele também quer programar produção para degustação. Siga a prévia.
+
+1. **Pedido → "Entrega parcial"** (ao lado de "Entregue tudo", no detalhe, no Hoje e no lote T20 quando for um só pedido): folha "Quanto o cliente ficou" com passo − / + por item (sabor avulso, caixa, kit; de 0 até o pedido). Pelo menos 1 item a menos que o pedido; para 0 em tudo, orientar a cancelar o pedido.
+2. **"Os N que voltaram":** destino **Estoque** (volta à pronta-entrega T25 na **embalagem em que saiu**, com validade do pedido se houver, senão vazia), **Perda** ou **Degustação**; pode dividir as quantidades entre destinos (soma = N).
+3. **Valor:** cobrar só o entregue (preço dos próprios itens; kits pelo preço do kit; troca T22 continua valendo sobre o entregue, sem passar do total entregue). Detalhe, Hoje, conta/fatura, vencimentos T17/T18, mensagens de cobrança e exportações usam o valor entregue. Selo **"Parcial"** e "18 pedidos · 16 entregues · cobrados 16".
+4. **Degustação como destino de produção:** em "+ Prontos" e na produção agendada da T25, destino **Degustação** (não vira saldo vendável). Entra em "Produzir hoje e amanhã" (linha "Degustação · Sabor") e no "Preparar" (T24).
+5. **Relatórios:** linha **Degustação** (produção + sobras de entrega; doces e custo estimado pela ficha) e **Perdas** somando troca, pronta-entrega e sobras de entrega. Faturamento/doces vendidos contam só o entregue e cobrado.
+6. **Pronta-entrega (pedido do Tiago):** mostrar **data de fabricação** (data do registro em "+ Prontos", ou informada) junto da validade em cada saldo.
+7. Desfazer: a entrega parcial pode ser desfeita (estorna estoque/perda/degustação e volta o pedido ao status anterior), como os demais eventos.
+- **Migração** (próximo número livre): quantidades entregues por item e destino das sobras, destino degustação na pronta-entrega, data de fabricação. Backup/restauração; schema antigo = sem entrega parcial (aviso).
+- Testes: unitários (valor entregue com kits/troca, divisão de destinos), integração (CAS, papéis, estorno, contas/vencimentos, backup, schema antigo) e E2E (parcial com 3 destinos, degustação programada, relatório). Capturas `t26-*.png` só com DEMONSTRAÇÃO.
+- Versão **1.13.0**.
 
 ## Versões do app
 
