@@ -1,4 +1,9 @@
 import { priceForMargin } from './costing';
+import {
+  defaultIfoodDivisorBps,
+  ifoodPriceCents,
+  maxIfoodDivisorBps,
+} from './ifood-price';
 import type { Kit } from './kits';
 export interface SizeFinish {
   weight_grams: number;
@@ -52,7 +57,7 @@ export const emptyWeightRecipe = (): WeightRecipeData => ({
 });
 export const defaultCostingSettings = (): CostingSettings => ({
   overhead_bps: 2000,
-  ifood_divisor_bps: 7400,
+  ifood_divisor_bps: defaultIfoodDivisorBps,
   ifood_packaging_supply_id: null,
   ifood_label_supply_id: null,
   ifood_bag_supply_id: null,
@@ -123,10 +128,7 @@ export function ifoodPrice(
   if (
     ![price, packaging, label, bag].every(
       (n) => Number.isSafeInteger(n) && n >= 0,
-    ) ||
-    !Number.isInteger(divisorBps) ||
-    divisorBps < 1 ||
-    divisorBps > 10000
+    )
   )
     throw Error('Preço/canal inválido.');
   const numerator = bounded(
@@ -134,7 +136,7 @@ export function ifoodPrice(
   );
   return {
     numerator_cents: numerator,
-    price_cents: ceil(BigInt(numerator) * 10000n, BigInt(divisorBps)),
+    price_cents: bounded(BigInt(ifoodPriceCents(numerator, divisorBps))),
     divisor_bps: divisorBps,
   };
 }
@@ -362,7 +364,7 @@ export function calculateWeightKit(
       packaging_cents: channelPack,
       label_cents: channelLabel,
       bag_cents: channelBag,
-      fee_bps: 10000 - settings.ifood_divisor_bps,
+      fee_bps: maxIfoodDivisorBps - settings.ifood_divisor_bps,
       missing: [...new Set(channelMissing)],
       assumption: '1 kit por pedido; 1 sacola de envio por pedido.',
     },
