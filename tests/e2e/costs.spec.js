@@ -121,8 +121,14 @@ test('relatórios CSV, despesa/estorno, ficha/preço e compras privadas', async 
         simulationWrites.push(r.url());
     });
     await page.getByLabel('Simular margem (%)').fill('30,00');
+    // O simulador refaz todos os preços sugeridos da ficha (pedido do Tiago).
     await expect(
-      page.getByText('Preço na margem simulada:', { exact: false }),
+      page.getByText('Preços sugeridos na margem simulada de 30%', {
+        exact: false,
+      }),
+    ).toBeVisible();
+    await expect(
+      page.getByText('Na caixa de 2:', { exact: false }),
     ).toContainText('5,72');
     expect(simulationWrites).toHaveLength(0);
     await page.goto(t.url + '/gestao/compras');

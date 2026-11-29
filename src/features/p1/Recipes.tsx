@@ -219,13 +219,39 @@ export function Supplies() {
     </>
   );
 }
-function simulatedPrice(cost: number | null, margin: string) {
-  if (cost === null || !margin.trim()) return null;
+function simulatedMargin(margin: string) {
+  if (!margin.trim()) return null;
   try {
-    return priceForMargin(cost, parsePrice(margin));
+    const bps = parsePrice(margin);
+    priceForMargin(0, bps);
+    return bps;
   } catch {
     return null;
   }
+}
+/** Preços sugeridos refeitos na margem do simulador (só na tela). */
+function withMargin(r: Recipe, marginBps: number | null): Recipe {
+  const e = r.estimate;
+  if (marginBps === null || e.missing.length || e.total_cents === null)
+    return r;
+  const batch = priceForMargin(e.total_cents, marginBps);
+  const share = (units: number) => Math.round((batch * units) / r.yield_units);
+  const legacy = r.unmeasured_bps === null;
+  return {
+    ...r,
+    margin_bps: marginBps,
+    estimate: {
+      ...e,
+      suggested_batch_cents: batch,
+      suggested_unit_cents: share(1),
+      suggested_price_cents:
+        e.box_cost_cents === null
+          ? null
+          : legacy
+            ? priceForMargin(e.box_cost_cents, marginBps)
+            : share(r.units_per_box ?? 0),
+    },
+  };
 }
 export function Recipes({
   weightCosting = false,
@@ -252,6 +278,7 @@ export function Recipes({
     [simulation, setSimulation] = useState(''),
     [components, setComponents] = useState(() => [emptyComponent()]);
   const formRef = useRef<HTMLFormElement>(null);
+  const simulated = simulatedMargin(simulation);
   const isMass = form.kind === 'mass';
   const masses = view.data?.items.filter((r) => r.kind === 'mass') ?? [];
   const options =
@@ -672,8 +699,15 @@ export function Recipes({
                 Rende {r.yield_units} doces · margem{' '}
                 {(r.margin_bps / 100).toLocaleString('pt-BR')}%.
               </p>
+              {simulated !== null && (
+                <p className="recipe-simulated-note" role="status">
+                  Preços sugeridos na margem simulada de{' '}
+                  {(simulated / 100).toLocaleString('pt-BR')}% (a ficha usa{' '}
+                  {(r.margin_bps / 100).toLocaleString('pt-BR')}%).
+                </p>
+              )}
               <RecipeCostTable
-                recipe={r}
+                recipe={withMargin(r, simulated)}
                 ifoodDivisor={view.data!.ifood_divisor_bps}
               />
             </>
@@ -716,13 +750,8 @@ export function Recipes({
               Editar ficha {r.name}
             </Button>
           )}
-          {r.kind === 'flavor' && simulation.trim() && (
-            <p>
-              Preço na margem simulada:{' '}
-              {simulatedPrice(r.estimate.box_cost_cents, simulation) === null
-                ? 'informe margem válida e custos completos'
-                : money(simulatedPrice(r.estimate.box_cost_cents, simulation)!)}
-            </p>
+          {r.kind === 'flavor' && simulation.trim() && simulated === null && (
+            <p>Informe uma margem de 0 a 95% para simular.</p>
           )}
           {r.kind === 'flavor' && (
             <p>

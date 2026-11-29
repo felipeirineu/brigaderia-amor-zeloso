@@ -1,6 +1,12 @@
 // Fonte única do histórico exibido no app. Até três itens, sem dados comerciais.
 export const releaseNotes = [
   {
+    version: '1.12.1',
+    items: [
+      'O simulador de margem passa a refazer todos os preços sugeridos da ficha: lote, por doce, caixa e iFood.',
+    ],
+  },
+  {
     version: '1.12.0',
     items: [
       'Registre doces e kits prontos em Mais → Pronta-entrega, com validade opcional.',
