@@ -5,7 +5,7 @@
 
 ## VEZ
 
-`VEZ: FELIPE` — aplicar a migração **0034** (T25). T26 (entrega parcial) aguarda resposta do Tiago e prévia. Fila do Codex vazia.
+`VEZ: FELIPE` — migração 0034 aplicada em 29/11 (34 aplicadas, 0 pendentes, 0 violações de chave). T26 (entrega parcial) aguarda resposta do Tiago e prévia. Fila do Codex vazia.
 
 **Pendência do Claude (pedido do Felipe, 22/11):** quando os pedidos do Tiago estiverem publicados (1.4.4 cadastro no computador, T18, T20, T19), escrever para o Felipe uma mensagem curta de WhatsApp para o Tiago resumindo o que foi corrigido e adicionado, em linguagem simples e com onde encontrar cada coisa.
 
