@@ -1,3 +1,35 @@
+## T25 — entrega para revisão (29/11/2026)
+
+### Produzido
+
+- Versão 1.12.0. **Mais → Pronta-entrega** mostra saldo por sabor, embalagem e validade. **+ Prontos** abre a folha **Registrar doces prontos**, com produção imediata ou agendada, individuais, caixas vinculadas e kits com composição.
+- Trocas de embalagem conservam sabor, peso, validade e número de doces. Perdas, ajustes e estornos ficam no histórico com autor, horário e motivo. A operadora pode lançar os mesmos movimentos do estoque de insumos e estorna os próprios registros do dia. O administrador pode estornar registros de outros usuários e de dias anteriores.
+- A venda iFood manual sugere o valor com o divisor da T23 e grava venda, baixa, comissão, custo estimado e auditoria em uma transação. O cliente e as contas a receber ficam fora do lançamento. Relatórios e exportação exibem iFood e perdas separadamente. Agendamentos aparecem na produção do Hoje e em **Preparar** até a conclusão.
+- Incluí quatro capturas com dados fictícios e o guia `docs/FASE_T25.md`. Incorporei a revisão que aprovou o rótulo **+ Prontos**.
+
+### Testes executados
+
+- Build de Pages, TypeScript, lint, formatação, 268 testes unitários, 10 testes de migração e 372 verificações de segurança.
+- Integrações P1, backup e limpeza local. A T25 verificou schema anterior, agendamento, kits, estoque e validade, conversão nos dois sentidos, concorrência, venda com vários saldos, idempotência, estorno, papéis, exportação separada e restauração com integridade referencial.
+- Seis execuções Playwright em Chromium móvel, WebKit móvel e Chromium desktop. Exercitam produção, troca, venda, perda e relatório, além de preservar o Preparar da T24.
+
+### Limitações
+
+- O lançamento é manual e não consulta o iFood. Venda e comissão ficam registradas como operação do canal, sem conciliação de repasse. Sem ficha ou custo de embalagem necessário, o lucro fica pendente. Para kits, o preço de tabela registrado na produção é a base da sugestão.
+- Lotes vencidos continuam visíveis e exigem baixa humana. A produção de doces prontos não movimenta os insumos. Antes da `0034`, a nova tela informa que aguarda a migração.
+
+### Pendências
+
+- Validação da gestão e Segurança automáticas no PR, seguidas da revisão e publicação pelo Claude. A aplicação da `0034` no banco real fica com o responsável depois da publicação e da conferência do backup.
+
+## T25 — plano antes do código (29/11/2026)
+
+Base `6cd74d8`, prévia `previas/t25-pronta-entrega-ifood.png`. A migração local `0034` adicionará saldos por item/embalagem/validade, eventos com autor e motivo, e vendas iFood sem cliente. Um único lote D1 grava CAS de todos os saldos, evento, venda e auditoria. Estorno compensa saldos e exclui a venda ou perda das somas. A operadora produz e vende, e estorna os próprios eventos do dia. Ajustes e perdas seguem o mesmo acesso dos movimentos manuais de insumos.
+
+`worker/ready-stock*.ts` e `shared/ready-stock.ts` implementarão estoque, agendamento e cálculo. A troca converte caixas e individuais do mesmo sabor e validade. Kits usam composição registrada de sabores. Os preços sugeridos usam as fichas e o divisor da T23. Vendas gravam valor, comissão e custo estimado no momento do lançamento. `worker/operations.ts` incluirá agendamentos no mesmo período do Hoje e do Preparar. `worker/reports.ts` separará vendas iFood e perdas do estoque. `src/features/p1/ReadyStock.tsx` seguirá a prévia e a navegação Mais.
+
+Aceite: produção imediata/agendada, saldo nunca negativo e expiração, conversão exata, edição do valor sugerido, concorrência e reenvio, estorno, papéis e isolamento, relatório separado, schema antigo e backup restaurável. Testes e capturas com dados fictícios. Aplicação no banco real somente após aprovação e publicação, pelo responsável.
+
 ## T24 — entrega para revisão (29/11/2026)
 
 ### Produzido
