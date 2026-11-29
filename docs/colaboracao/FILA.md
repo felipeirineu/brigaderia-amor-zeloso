@@ -5,7 +5,7 @@
 
 ## VEZ
 
-`VEZ: FELIPE` — migração 0032 aplicada em 25/11. Fila do Codex vazia: próximos pedidos entram aqui com prévia aprovada.
+`VEZ: CODEX` — **T23** (preço sugerido no iFood; prévia aprovada pelo Felipe em 29/11). Próximas, ainda sem prévia: T24 massas como fichas + "Preparar" na produção; T25 estoque de doces prontos + vendas iFood; T26 entrega parcial com sobra voltando ao estoque.
 
 **Pendência do Claude (pedido do Felipe, 22/11):** quando os pedidos do Tiago estiverem publicados (1.4.4 cadastro no computador, T18, T20, T19), escrever para o Felipe uma mensagem curta de WhatsApp para o Tiago resumindo o que foi corrigido e adicionado, em linguagem simples e com onde encontrar cada coisa.
 
@@ -718,6 +718,18 @@ Pedido do Tiago: ao entregar, às vezes recolhem doces vencendo no cliente e rep
 - **Migração** (próximo número livre): coluna da quantidade recolhida no pedido (padrão 0) e o desconto calculado guardado em centavos; schema antigo = sem troca (salvar troca antes da migração é recusado com aviso). Backup/restauração com a coluna nova.
 - Testes: unitários do desconto (preços diferentes, limite, zero), integração (CAS, papéis, valores na conta/vencimento, backup, schema antigo) e E2E (novo pedido com troca, detalhe, relatório). Capturas `t22-*.png` só com DEMONSTRAÇÃO.
 - Versão **1.9.0**.
+
+### T23 — Preço sugerido no iFood (prévia `previas/t23-preco-ifood.png` **aprovada pelo Felipe em 29/11**)
+
+Pedido do Tiago: no iFood ele divide o preço de venda direta por 0,72 para manter o lucro e cobrir a comissão. Siga a prévia.
+
+1. **Configuração única** em Mais → Empresa → "Preço no iFood": "Dividir o preço de venda direta por" (padrão **0,72**, de 0,01 a 1,00), só administrador, com CAS e auditoria. Texto: "Equivale a reservar N% do preço do iFood para a comissão e as taxas."
+2. **Custo por peso** já tem `ifood_divisor_bps`: passe a usar esta mesma configuração (migre o valor existente se houver; documente a decisão). Não pode haver dois divisores diferentes.
+3. **Ficha (consulta):** abaixo dos preços sugeridos, caixas "iFood, por doce" e "iFood, <embalagem vinculada>" (ex.: caixa de 12), cada uma com a conta pequena ("R$ 2,00 ÷ 0,72"). Arredondar para cima ao centavo (mesma regra do custo por peso). Sem preço sugerido de venda direta → sem caixa do iFood.
+4. Só sugestão: não altera preços cadastrados. Texto: "Seu lucro continua o mesmo: a diferença cobre a comissão do iFood."
+- **Migração** só se precisar guardar a configuração (próximo número livre); schema antigo = 0,72 sem salvar.
+- Testes: unitários (divisão, arredondamento, 1,00, limites), integração (papéis, CAS, schema antigo, custo por peso usando o mesmo divisor) e E2E (ficha e configuração). Capturas `t23-*.png` só com DEMONSTRAÇÃO.
+- Versão **1.10.0**.
 
 ## Versões do app
 
