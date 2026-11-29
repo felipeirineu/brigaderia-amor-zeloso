@@ -1048,16 +1048,16 @@ export function Today({
 function Preparation({ groups }: { groups: PreparationGroup[] }) {
   return (
     <section
-      className="panel production-dashboard"
+      className="panel preparation-dashboard"
       aria-labelledby="preparation-heading"
     >
       <h2 id="preparation-heading">Preparar</h2>
       {groups.map((group) => (
         <div
-          className="production-group"
+          className="preparation-group"
           key={`${group.day}|${group.weight_grams}`}
         >
-          <h3 className="production-group-title">
+          <h3 className="preparation-group-title">
             {dayChip(group.day)} · doces de {group.weight_grams} g
           </h3>
           {group.lines.length > 0 && (

@@ -2731,10 +2731,12 @@ body:has(.mix-sheet) {
 
 /* Produzir hoje e amanhã (prévia aprovada em 22/11): grupos por dia e
    tamanho, unidades inteiras por sabor e embalagens contadas à parte. */
-.production-group + .production-group {
+.production-group + .production-group,
+.preparation-group + .preparation-group {
   margin-top: var(--az-space-3);
 }
-.production-group-title {
+.production-group-title,
+.preparation-group-title {
   display: flex;
   justify-content: space-between;
   gap: var(--az-space-2);
