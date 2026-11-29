@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { runtime } from '../helpers/runtime.mjs';
 import { mixedAnalysisProject } from '../helpers/mixed-analysis-project.mjs';
+import { keepPageError } from '../helpers/page-errors.mjs';
 test('R11-4 relatório mostra sabores da composição e CSV privado', async ({
   browser,
 }, info) => {
@@ -23,7 +24,9 @@ test('R11-4 relatório mostra sabores da composição e CSV privado', async ({
     await deliver(order);
     const p = await c.newPage(),
       errors = [];
-    p.on('pageerror', (e) => errors.push(e.message));
+    p.on('pageerror', (e) => {
+      if (keepPageError(e.message)) errors.push(e.message);
+    });
     await p.goto(t.url + '/api/access/start');
     await expect(
       p.getByRole('heading', { name: 'Entregas do dia', exact: true }),

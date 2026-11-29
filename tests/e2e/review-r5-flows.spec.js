@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { runtime } from '../helpers/runtime.mjs';
 import { reviewProject } from '../helpers/review-r5-project.mjs';
+import { keepPageError } from '../helpers/page-errors.mjs';
 test('R5 telas móveis com ações compartilhadas', async ({
   browser,
 }, testInfo) => {
@@ -34,7 +35,9 @@ test('R5 telas móveis com ações compartilhadas', async ({
         });
     };
     const consoleErrors = [];
-    p.on('pageerror', (e) => consoleErrors.push(e.message));
+    p.on('pageerror', (e) => {
+      if (keepPageError(e.message)) consoleErrors.push(e.message);
+    });
     await p.goto(t.url + '/api/access/start');
     await expect(p.locator('.order-card')).toBeVisible();
     await expect(

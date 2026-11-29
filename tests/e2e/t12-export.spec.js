@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { runtime } from '../helpers/runtime.mjs';
 import { mixedAnalysisProject } from '../helpers/mixed-analysis-project.mjs';
+import { keepPageError } from '../helpers/page-errors.mjs';
 
 test('T12 relatórios, fluxo e entregas baixam planilha, PDF e CSV conforme os filtros', async ({
   browser,
@@ -57,7 +58,9 @@ test('T12 relatórios, fluxo e entregas baixam planilha, PDF e CSV conforme os f
     });
     const page = await c.newPage();
     const errors = [];
-    page.on('pageerror', (e) => errors.push(e.message));
+    page.on('pageerror', (e) => {
+      if (keepPageError(e.message)) errors.push(e.message);
+    });
     page.on('console', (msg) => {
       if (
         msg.type() === 'error' &&

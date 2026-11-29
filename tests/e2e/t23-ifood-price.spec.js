@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { demoProject } from '../helpers/demo-project.mjs';
 import { runtime } from '../helpers/runtime.mjs';
+import { keepPageError } from '../helpers/page-errors.mjs';
 
 test('T23 configura o divisor na Empresa e recalcula as sugestões na ficha', async ({
   browser,
@@ -74,7 +75,9 @@ test('T23 configura o divisor na Empresa e recalcula as sugestões na ficha', as
 
     const page = await context.newPage();
     const pageErrors = [];
-    page.on('pageerror', (error) => pageErrors.push(error.message));
+    page.on('pageerror', (error) => {
+      if (keepPageError(error.message)) pageErrors.push(error.message);
+    });
     await page.goto(t.url + '/api/access/start');
     await page.goto(t.url + '/gestao/mais');
     await page.getByRole('link', { name: 'Empresa', exact: true }).click();

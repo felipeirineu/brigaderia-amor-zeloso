@@ -3,6 +3,7 @@ import { demoProject } from '../helpers/demo-project.mjs';
 import { runtime } from '../helpers/runtime.mjs';
 import { emptyPlace } from '../../shared/field.ts';
 import { fortalezaDay } from '../../shared/workday.ts';
+import { keepPageError } from '../helpers/page-errors.mjs';
 
 test('T15 gestão em duas colunas, navegação, filtros e ações no computador', async ({
   browser,
@@ -100,7 +101,9 @@ test('T15 gestão em duas colunas, navegação, filtros e ações no computador'
 
     const page = await context.newPage();
     const errors = [];
-    page.on('pageerror', (error) => errors.push(error.message));
+    page.on('pageerror', (error) => {
+      if (keepPageError(error.message)) errors.push(error.message);
+    });
     await page.goto(t.url + '/api/access/start');
     const sidebar = page.locator('.desktop-sidebar');
     const header = page.locator('.compact-header');

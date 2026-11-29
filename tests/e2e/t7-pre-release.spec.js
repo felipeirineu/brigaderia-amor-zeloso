@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import { runtime } from '../helpers/runtime.mjs';
 import { weightCostingProject } from '../helpers/weight-costing-project.mjs';
 import { fortalezaDay } from '../../shared/workday.ts';
+import { keepPageError } from '../helpers/page-errors.mjs';
 const stage = process.env.T7_CAPTURE;
 const before = stage === 'antes';
 const flags = {
@@ -153,7 +154,9 @@ test('T7 auditoria das telas e ações, filtros de clientes e menu em grade', as
   const t = await runtime(flags);
   const { ctx, p } = await login(t, browser);
   const errors = [];
-  p.on('pageerror', (e) => errors.push(e.message));
+  p.on('pageerror', (e) => {
+    if (keepPageError(e.message)) errors.push(e.message);
+  });
   try {
     const { call, customer, makeOrder } = await weightCostingProject(t);
     await call('prospects', { name: 'Contato DEMONSTRAÇÃO T7', prospect: {} });

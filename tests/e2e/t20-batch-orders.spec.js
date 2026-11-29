@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { fortalezaDay, shiftDay } from '../../shared/workday.ts';
 import { demoProject } from '../helpers/demo-project.mjs';
 import { runtime } from '../helpers/runtime.mjs';
+import { keepPageError } from '../helpers/page-errors.mjs';
 
 test('T20 seleciona o dia, muda a data, entrega e desfaz em lote', async ({
   browser,
@@ -57,8 +58,7 @@ test('T20 seleciona o dia, muda a data, entrega e desfaz em lote', async ({
     const page = await context.newPage();
     const criticalErrors = [];
     page.on('pageerror', (err) => {
-      // Busca do service worker interrompida pelo servidor de teste (WebKit).
-      if (!/sw\.js/.test(err.message)) criticalErrors.push(err.message);
+      if (keepPageError(err.message)) criticalErrors.push(err.message);
     });
     await page.goto(t.url + '/api/access/start');
     await page.goto(t.url + '/gestao/pedidos');
