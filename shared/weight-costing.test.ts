@@ -27,6 +27,7 @@ function fixture() {
   };
   const settings: CostingSettings = {
     ...defaultCostingSettings(),
+    ifood_divisor_bps: 7400, // Configuração fictícia do aceite original da R16.
     liners: [{ weight_grams: 30, supply_id: 'liner' }],
     ifood_packaging_supply_id: 'pack-food',
     ifood_label_supply_id: 'label',

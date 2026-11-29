@@ -1,5 +1,5 @@
 import { backupReminders } from './backup-reminders';
-import { weightCosting } from './weight-costing';
+import { ifoodSettings, weightCosting } from './weight-costing';
 import { kits } from './kits';
 import { push } from './push';
 import { orderCosts } from './order-costs';
@@ -18,6 +18,7 @@ export async function p1(req: Request, env: Env, a: Actor) {
   if (!(await p1Ready(env)))
     throw new HttpError(503, 'Módulos P1 ainda não ativados.');
   const [, , , resource, id] = new URL(req.url).pathname.split('/');
+  if (resource === 'ifood-settings') return ifoodSettings(req, env.DB!, a, id);
   if (['weight-recipes', 'costing-settings'].includes(resource))
     return weightCosting(req, env.DB!, a, resource, id);
   if (['kits', 'kit-settings', 'kit-default'].includes(resource))

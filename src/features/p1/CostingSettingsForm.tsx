@@ -102,15 +102,7 @@ export function CostingSettingsForm({
       </fieldset>
       <fieldset>
         <legend>Canal iFood</legend>
-        <PercentField
-          label="Repasse do iFood (%)"
-          value={data.ifood_divisor_bps}
-          onChange={(n) => change({ ifood_divisor_bps: n })}
-        />
-        <p>
-          O iFood fica com{' '}
-          {((10000 - data.ifood_divisor_bps) / 100).toLocaleString('pt-BR')}%.
-        </p>
+        <p>A comissão é configurada em Mais → Empresa → Preço no iFood.</p>
         <SupplyPicker
           label="Embalagem iFood (vazio usa a do kit)"
           value={data.ifood_packaging_supply_id}

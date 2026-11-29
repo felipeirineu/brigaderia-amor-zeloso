@@ -2,7 +2,12 @@ import {
   recipeBatchQuantity,
   type RecipeQuantityBasis,
 } from '../shared/recipe-quantity';
-import { weightCostingReady, weightSupplyInUse } from './weight-costing';
+import { defaultIfoodDivisorBps } from '../shared/ifood-price';
+import {
+  readCostingSettings,
+  weightCostingReady,
+  weightSupplyInUse,
+} from './weight-costing';
 import { readKitItems } from './kit-order-items';
 import { flavorLines, type FlavorLine } from './flavor-lines';
 import { z } from 'zod';
@@ -22,6 +27,7 @@ interface Recipe {
   id: string;
   name: string;
   variant_id: string | null;
+  variant_label: string | null;
   product_id: string | null;
   weight_grams: number | null;
   yield_units: number;
@@ -81,7 +87,7 @@ export async function readRecipes(
   const rows = (
     await db
       .prepare(
-        `SELECT r.id,r.name,r.variant_id,r.yield_units,r.packaging_cents,r.labor_cents,r.overhead_cents,r.margin_bps,r.active,r.version,v.units_per_box,v.product_id,v.weight_grams,${ready ? 'r.unmeasured_bps' : 'NULL'} AS unmeasured_bps FROM recipes r LEFT JOIN product_variants v ON v.organization_id=r.organization_id AND v.id=r.variant_id WHERE r.organization_id=? ${scope} ORDER BY r.active DESC,r.name LIMIT ${limit + 1}`,
+        `SELECT r.id,r.name,r.variant_id,r.yield_units,r.packaging_cents,r.labor_cents,r.overhead_cents,r.margin_bps,r.active,r.version,v.units_per_box,v.label AS variant_label,v.product_id,v.weight_grams,${ready ? 'r.unmeasured_bps' : 'NULL'} AS unmeasured_bps FROM recipes r LEFT JOIN product_variants v ON v.organization_id=r.organization_id AND v.id=r.variant_id WHERE r.organization_id=? ${scope} ORDER BY r.active DESC,r.name LIMIT ${limit + 1}`,
       )
       .bind(
         org,
@@ -142,16 +148,22 @@ export async function recipes(
       recipeQuantityBasisReady(db),
     ]);
     const rows = await readRecipes(db, org, { unmeasured: ready, basis });
-    if (resource === 'recipes')
+    if (resource === 'recipes') {
+      const settings = (await weightCostingReady(db))
+        ? await readCostingSettings(db, org)
+        : null;
       return json({
         role: a.role,
         unmeasured_supported: ready,
         quantity_basis_supported: basis,
+        ifood_divisor_bps:
+          settings?.data.ifood_divisor_bps ?? defaultIfoodDivisorBps,
         items: rows.map((r) => ({
           ...r,
           estimate: estimateRecipe(r, r.components),
         })),
       });
+    }
     const { from, to } = requestRange(req, 30);
     const orders = (
       await db

@@ -2342,9 +2342,20 @@ export function Management() {
                 {session.field && (
                   <>
                     <Route path="clientes/:id/local" element={<SiteEditor />} />
-                    <Route path="empresa" element={<CompanyEditor />} />
                     <Route path="deslocamentos" element={<Travel />} />
                   </>
+                )}
+                {(session.field || session.p1) && (
+                  <Route
+                    path="empresa"
+                    element={
+                      <CompanyEditor
+                        field={!!session.field}
+                        p1={!!session.p1}
+                        owner={session.role === 'owner'}
+                      />
+                    }
+                  />
                 )}
                 {session.p1 && (
                   <>
@@ -2652,7 +2663,12 @@ function More({
             ? [['preferencias', 'Preferências', 'configuracoes']]
             : []),
           ...(role === 'owner'
-            ? [['acessos', 'Acessos', 'configuracoes']]
+            ? [
+                ...(field || p1
+                  ? [['empresa', 'Empresa', 'configuracoes']]
+                  : []),
+                ['acessos', 'Acessos', 'configuracoes'],
+              ]
             : []),
         ].map(([path, title, icon]) => (
           <Button

@@ -1,3 +1,35 @@
+## T23 — entrega para revisão (29/11/2026)
+
+### Produzido
+
+- Versão 1.10.0. Em **Mais → Empresa → Preço no iFood**, o administrador ajusta o divisor de 0,01 a 1,00 e vê a porcentagem reservada para comissão e taxas. A gravação usa controle de versão, proteção contra repetição e auditoria.
+- As fichas exibem o preço sugerido no iFood por doce e pela embalagem vinculada, com a divisão visível e arredondada para cima ao centavo. A calculadora por peso usa o mesmo divisor e mantém os insumos específicos do canal. Os preços cadastrados ficam preservados.
+- Reutilizei o registro de custos da migração 0023. O divisor já cadastrado e dentro da faixa continua valendo. Sem um divisor válido, o padrão é 0,72. Não há migração nova.
+- Duas capturas mostram a configuração e a ficha com dados fictícios. No exemplo da prévia, R$ 2,00 vira R$ 2,78 por doce e R$ 24,00 vira R$ 33,34 pela embalagem.
+
+### Testes executados
+
+- Build de Pages, TypeScript, lint, formatação, 263 testes unitários e 10 testes de migrações.
+- Integrações P1 e custo por peso, incluindo padrão, dados legados, isolamento por organização, papéis, limites, concorrência, idempotência, auditoria e preço cadastrado preservado. A matriz de segurança passou com 365 verificações.
+- 15 cenários Playwright passaram em Chromium móvel, WebKit móvel e Chromium desktop. Incluem configuração, persistência após recarga, sugestões por doce e embalagem, casos sem custo e sem embalagem, e regressões de fichas anteriores.
+
+### Limitações
+
+- Em banco anterior à 0023, a ficha usa 0,72 e a configuração abre somente para consulta. Registros legados fora da nova faixa também usam 0,72 no cálculo.
+- As sugestões dependem dos dados da ficha e da taxa configurada. A configuração é manual.
+
+### Pendências
+
+- **Validação da gestão** e **Segurança** automáticas no PR, seguidas da revisão do Claude. Nenhuma etapa de banco ou Cloudflare é necessária para esta entrega.
+
+## T23 — plano antes do código (29/11/2026)
+
+Base `d09c6bd` e prévia `previas/t23-preco-ifood.png`. `worker/weight-costing.ts` reutilizará `costing_settings.data.ifood_divisor_bps` como fonte única, com salvamento administrativo sob CAS e auditoria. O divisor existente dentro da faixa segue valendo. Sem registro, sem a tabela da 0023 ou com valor legado fora da faixa, o cálculo usa 0,72. Nenhuma migração nova.
+
+`shared/ifood-price.ts` concentrará a divisão com arredondamento por centavo. `worker/recipes.ts` fornecerá o divisor da organização para `src/features/p1/Recipes.tsx` mostrar as sugestões por doce e pela embalagem vinculada. A tela Empresa terá o único campo de edição e a configuração da calculadora manterá apenas os insumos do canal.
+
+Aceite: 0,72 por padrão, limites de 0,01 a 1,00, arredondamento para cima, configuração isolada por organização, administrador com CAS e auditoria, operadora com consulta de ficha, cálculo por peso sincronizado, preço cadastrado preservado e capturas com DEMONSTRAÇÃO. Testar banco local anterior à 0023 e passar a matriz de segurança.
+
 ## T22 — entrega para revisão (25/11/2026)
 
 ### Produzido
