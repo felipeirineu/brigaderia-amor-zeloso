@@ -32,6 +32,7 @@ const titles: Record<string, string> = {
   deslocamentos: 'Corridas',
   despesas: 'Despesas e fluxo',
   estoque: 'Estoque',
+  'pronta-entrega': 'Pronta-entrega',
   relatorios: 'Relatórios',
   lembretes: 'Lembretes',
   visitas: 'Visitas',

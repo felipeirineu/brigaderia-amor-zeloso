@@ -1,3 +1,4 @@
+import { readyStockAvailable, scheduledStock } from './ready-stock-model';
 import { massRecipesReady } from './recipe-model';
 import { productionPreparation } from './recipes';
 import { adjustOrderExchange } from './order-exchange';
@@ -193,8 +194,25 @@ export async function operations(
     const productionFilter =
       "o.organization_id=? AND o.active=1 AND o.status IN ('confirmed','in_production') AND o.due_at>=? AND o.due_at<?";
     // Caixa Mista conta as unidades de cada sabor; caixa de sabor único conta a caixa inteira.
+    const plans =
+      a.role === 'owner' &&
+      env.P1_ENABLED === 'true' &&
+      (await readyStockAvailable(db))
+        ? await scheduledStock(db, org, day, addDays(day, 2))
+        : [];
+    const plannedDemand = plans.slice(0, 200).flatMap((p) =>
+      p.item.flavors.map((f) => ({
+        day: p.due_on,
+        variant_id: p.item.variant_id ?? f.product_id!,
+        product_id: f.product_id,
+        weight_grams: p.item.weight_grams,
+        name: f.name,
+        units: p.quantity * f.units,
+        kit: !!p.item.kit_id,
+      })),
+    );
     const prepReady =
-      !!selected.length &&
+      (!!selected.length || !!plannedDemand.length) &&
       a.role === 'owner' &&
       env.P1_ENABLED === 'true' &&
       (await massRecipesReady(db));
@@ -216,30 +234,31 @@ export async function operations(
         .all()
     ).results;
     const preparation =
-      prepReady && production.length
-        ? await productionPreparation(
-            db,
-            org,
-            (
-              await db
-                .prepare(
-                  `SELECT date(due_at,'-3 hours') day,vid variant_id,product_id,weight_grams,MIN(name) name,SUM(units) units FROM (${productionSource}) GROUP BY day,vid,product_id,weight_grams ORDER BY day,weight_grams,name`,
-                )
-                .bind(
-                  ...(hasComponents
-                    ? [...productionArgs, ...productionArgs]
-                    : productionArgs),
-                )
-                .all<{
-                  day: string;
-                  variant_id: string;
-                  product_id: string | null;
-                  weight_grams: number;
-                  name: string;
-                  units: number;
-                }>()
-            ).results.map((row) => ({ ...row, kit: !!row.product_id })),
-          )
+      prepReady && (production.length || plannedDemand.length)
+        ? await productionPreparation(db, org, [
+            ...plannedDemand,
+            ...(production.length
+              ? (
+                  await db
+                    .prepare(
+                      `SELECT date(due_at,'-3 hours') day,vid variant_id,product_id,weight_grams,MIN(name) name,SUM(units) units FROM (${productionSource}) GROUP BY day,vid,product_id,weight_grams ORDER BY day,weight_grams,name`,
+                    )
+                    .bind(
+                      ...(hasComponents
+                        ? [...productionArgs, ...productionArgs]
+                        : productionArgs),
+                    )
+                    .all<{
+                      day: string;
+                      variant_id: string;
+                      product_id: string | null;
+                      weight_grams: number;
+                      name: string;
+                      units: number;
+                    }>()
+                ).results.map((row) => ({ ...row, kit: !!row.product_id }))
+              : []),
+          ])
         : [];
     // Embalagens: quantas caixas (ou avulsos) separar, contadas dos itens
     // pedidos — número inteiro, sem dividir doces por capacidade.
@@ -294,9 +313,32 @@ export async function operations(
       pending_orders,
       pending_truncated: pendingRows.length > 50,
       travel_week_cents,
-      production,
+      production: [
+        ...production,
+        ...plans.slice(0, 200).flatMap((p) =>
+          p.item.flavors.map((f) => ({
+            day: p.due_on,
+            name: f.name,
+            label: p.item.kind === 'kit' ? '' : p.item.label,
+            weight_grams: p.item.weight_grams,
+            units_per_box: p.item.units_per_item,
+            boxes: (p.quantity * f.units) / p.item.units_per_item,
+            units: p.quantity * f.units,
+            photo_key: null,
+          })),
+        ),
+      ],
       preparation,
-      packaging,
+      packaging: [
+        ...packaging,
+        ...plans.slice(0, 200).map((p) => ({
+          day: p.due_on,
+          weight_grams: p.item.weight_grams,
+          units_per_box: p.item.units_per_item,
+          boxes: p.quantity,
+        })),
+      ],
+      ready_plans_truncated: plans.length > 200,
       totals,
       received_available: financial,
       truncated,

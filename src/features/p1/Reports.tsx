@@ -1,3 +1,4 @@
+import type { ReadyReport } from '../../../shared/ready-stock';
 import { paymentModeLabels, type Terms } from '../../../shared/finance';
 import { SkeletonList } from '../../components/Skeleton';
 import { ChoiceChips } from '../../components/ChoiceChips';
@@ -7,6 +8,7 @@ import { useRemote, Failure, localDay } from '../operations/common';
 import { money, civilDate } from '../api';
 import { ExportActions } from '../report-export/ExportActions';
 interface Report {
+  ready_channel?: ReadyReport | null;
   comparison: {
     from: string;
     to: string;
@@ -54,6 +56,7 @@ interface Report {
 }
 const kinds = {
   orders: ['Pedidos vendidos', 'pedidos-vendidos'],
+  ifood: ['Vendas iFood e perdas de pronta-entrega', 'vendas-ifood'],
   customers: ['Vendas por cliente', 'vendas-por-cliente'],
   products: ['Vendas por produto/sabor', 'vendas-por-sabor'],
   aging: ['Contas a receber atual', 'contas-a-receber'],
@@ -159,18 +162,24 @@ export function Reports({ followup = false }: { followup?: boolean }) {
           slug={kinds[kind][1]}
           from={from}
           to={to}
-          filters={[
-            customer
-              ? (customers.data?.find((c) => c.id === customer)?.name ??
-                'Cliente selecionado')
-              : 'Todos os clientes',
-            condition === 'all'
-              ? ''
-              : conditions.find(([value]) => value === condition)?.[1],
-            kind === 'aging' ? 'Saldo atual, independente do período' : '',
-          ]
-            .filter(Boolean)
-            .join(' · ')}
+          filters={
+            kind === 'ifood'
+              ? 'Vendas sem cliente · período selecionado'
+              : [
+                  customer
+                    ? (customers.data?.find((c) => c.id === customer)?.name ??
+                      'Cliente selecionado')
+                    : 'Todos os clientes',
+                  condition === 'all'
+                    ? ''
+                    : conditions.find(([value]) => value === condition)?.[1],
+                  kind === 'aging'
+                    ? 'Saldo atual, independente do período'
+                    : '',
+                ]
+                  .filter(Boolean)
+                  .join(' · ')
+          }
         />
       </section>
       {!view.data && !view.error && (
@@ -214,6 +223,39 @@ export function Reports({ followup = false }: { followup?: boolean }) {
               vendas e recebimentos, não reconstrói saldos históricos.
             </p>
           </section>
+          {view.data.ready_channel && (
+            <section className="panel" aria-labelledby="ready-report-heading">
+              <h2 id="ready-report-heading">Vendas iFood</h2>
+              <p>
+                {view.data.ready_channel.orders}{' '}
+                {view.data.ready_channel.orders === 1 ? 'pedido' : 'pedidos'} ·{' '}
+                {view.data.ready_channel.units}{' '}
+                {view.data.ready_channel.units === 1 ? 'doce' : 'doces'}
+              </p>
+              <dl className="ready-figures">
+                <div>
+                  <dt>Valor no iFood</dt>
+                  <dd>{money(view.data.ready_channel.gross_cents)}</dd>
+                </div>
+                <div>
+                  <dt>Comissão estimada</dt>
+                  <dd>{money(view.data.ready_channel.commission_cents)}</dd>
+                </div>
+                <div>
+                  <dt>Lucro estimado</dt>
+                  <dd>
+                    {view.data.ready_channel.profit_cents === null
+                      ? 'Custo pendente'
+                      : money(view.data.ready_channel.profit_cents)}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Perdas de pronta-entrega</dt>
+                  <dd>{view.data.ready_channel.loss_units} doces</dd>
+                </div>
+              </dl>
+            </section>
+          )}
           <section className="panel">
             <h2>Comparação com período anterior</h2>
             <p>

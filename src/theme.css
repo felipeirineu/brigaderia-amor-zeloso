@@ -3188,3 +3188,63 @@ body:has(.mix-sheet) {
 .preparation-warning {
   color: var(--az-gold-ink);
 }
+
+.ready-list {
+  list-style: none;
+  margin: 0 0 var(--az-space-3);
+  padding: 0;
+}
+.ready-list li,
+.ready-figures > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--az-space-2);
+  border-bottom: 1px solid var(--az-control-border);
+  padding-block: var(--az-space-2);
+}
+.ready-list li > div:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ready-list strong,
+.ready-figures dd {
+  font-variant-numeric: tabular-nums;
+}
+.ready-list small {
+  display: block;
+  color: var(--az-muted);
+}
+.ready-list .ready-expiry {
+  color: var(--az-error-ink);
+  font-weight: 600;
+}
+.ready-actions,
+.ready-kit-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--az-space-2);
+}
+.ready-kit-row label {
+  min-width: 0;
+}
+.ready-stepper {
+  display: flex;
+  gap: var(--az-space-2);
+  align-items: center;
+  flex-shrink: 0;
+}
+.ready-stepper button {
+  min-inline-size: 2.75rem;
+}
+.ready-figures {
+  margin: 0;
+}
+.ready-figures dd {
+  margin: 0;
+  white-space: nowrap;
+}
+.ready-figures > div:last-child {
+  font-weight: 700;
+  border: 0;
+}

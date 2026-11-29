@@ -1,3 +1,4 @@
+import { ReadyStock } from './p1/ReadyStock';
 import { exchangePreview } from '../../shared/order-exchange';
 import {
   ExchangeBadge,
@@ -2359,6 +2360,7 @@ export function Management() {
                 )}
                 {session.p1 && (
                   <>
+                    <Route path="pronta-entrega" element={<ReadyStock />} />
                     <Route
                       path="agenda"
                       element={<Agenda visits={session.visits} />}
@@ -2637,6 +2639,7 @@ function More({
                 ['lembretes', 'Lembretes', 'agenda'],
                 ['relatorios', 'Relatórios', 'financeiro'],
                 ['despesas', 'Despesas e fluxo', 'financeiro'],
+                ['pronta-entrega', 'Pronta-entrega', 'produtos'],
                 ['fichas', 'Fichas e preço sugerido', 'producao'],
                 ['insumos', 'Insumos e embalagens', 'produtos'],
                 ['kits', 'Kits', 'produtos'],

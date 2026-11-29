@@ -58,6 +58,8 @@ export const BASE_ROOTS = [
   'expense_events',
   'displacements',
   'inventory_events',
+  'ready_stock',
+  'ready_events',
   'inventory_balances',
   'route_jobs',
 ];

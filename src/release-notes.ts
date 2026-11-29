@@ -1,6 +1,13 @@
 // Fonte única do histórico exibido no app. Até três itens, sem dados comerciais.
 export const releaseNotes = [
   {
+    version: '1.12.0',
+    items: [
+      'Registre doces e kits prontos em Mais → Pronta-entrega, com validade opcional.',
+      'Lance vendas iFood manualmente e acompanhe vendas e perdas em Relatórios.',
+    ],
+  },
+  {
     version: '1.11.0',
     items: [
       'Crie fichas de massa em gramas e use as massas como ingredientes dos sabores.',

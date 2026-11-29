@@ -54,7 +54,8 @@ export async function p1Mutation(
       | 'push_subscriptions'
       | 'push_jobs'
       | 'displacements'
-      | 'inventory_balances';
+      | 'inventory_balances'
+      | 'ready_events';
     id: string;
     action: string;
   }>,

@@ -191,6 +191,7 @@ export function Today({
     travel_week_cents: number | null;
     production: (ProductionLine & { boxes: number })[];
     preparation?: PreparationGroup[];
+    ready_plans_truncated?: boolean;
     packaging?: PackagingLine[];
     totals: { expected_cents: number; delivered_cents: number };
     received_available: boolean;
@@ -572,6 +573,9 @@ export function Today({
                       Gerar pedidos da semana
                     </Button>
                   </div>
+                  {view.data.ready_plans_truncated && (
+                    <p>Há mais agendamentos. Confira em Pronta-entrega.</p>
+                  )}
                   {view.data.production.length ? (
                     productionGroups(
                       view.data.production,

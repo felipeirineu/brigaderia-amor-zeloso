@@ -1,3 +1,4 @@
+import { readyStockReport } from './ready-stock-model';
 import { exchangeLabel } from '../shared/order-exchange';
 import { exchangeReportLines } from './exchange-report';
 import { estimateOrderCosts } from './order-costs';
@@ -5,7 +6,7 @@ import { paymentModeLabels } from '../shared/finance';
 import { flavorLines, flavorItemTexts } from './flavor-lines';
 import { z } from 'zod';
 import { receivables } from './receivables';
-import { businessDay, addDays } from './operations-domain';
+import { businessDay, addDays, utcStart } from './operations-domain';
 import { HttpError, json, type Actor } from './security';
 import { requestRange } from './p1-common';
 import { exportResponse } from './report-export';
@@ -33,6 +34,7 @@ export async function reports(req: Request, db: D1Database, a: Actor) {
     ? z
         .enum([
           'orders',
+          'ifood',
           'customers',
           'products',
           'aging',
@@ -234,7 +236,17 @@ export async function reports(req: Request, db: D1Database, a: Actor) {
         });
     }
   }
+  const ready_channel =
+    kind === 'ifood' || (mode === 'all' && !customer)
+      ? await readyStockReport(
+          db,
+          org,
+          utcStart(from),
+          utcStart(addDays(to, 1)),
+        )
+      : null;
   const result = {
+    ready_channel,
     from,
     to,
     comparison: {
@@ -290,6 +302,28 @@ export async function reports(req: Request, db: D1Database, a: Actor) {
   };
   if (!kind) return json(result);
   const datasets: Record<typeof kind, ExportTable> = {
+    ifood: {
+      columns: [
+        countColumn('Pedidos iFood'),
+        countColumn('Doces'),
+        moneyColumn('Valor no iFood'),
+        moneyColumn('Comissão estimada'),
+        moneyColumn('Lucro estimado'),
+        countColumn('Perdas de pronta-entrega'),
+      ],
+      rows: ready_channel
+        ? [
+            [
+              ready_channel.orders,
+              ready_channel.units,
+              ready_channel.gross_cents,
+              ready_channel.commission_cents,
+              ready_channel.profit_cents,
+              ready_channel.loss_units,
+            ],
+          ]
+        : [],
+    },
     orders: {
       columns: [
         label('Pedido'),
