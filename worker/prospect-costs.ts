@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { HttpError, json, hash, type Env, type Actor } from './security';
 import { visitsReady } from './visits';
 import { p1Mutation, ownerOnly, requestRange } from './p1-common';
-import { readRecipes } from './recipes';
+import { readRecipes } from './recipe-model';
 import { estimateRecipe, safeQuantity } from './recipe-domain';
 import { readCostingSettings, weightCostingReady } from './weight-costing';
 import {

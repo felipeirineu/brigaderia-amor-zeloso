@@ -1,7 +1,7 @@
 import { readKitItems } from './kit-order-items';
 import { z } from 'zod';
 import { HttpError, json, type Actor } from './security';
-import { readRecipes } from './recipes';
+import { readRecipes } from './recipe-model';
 import {
   estimateRecipe,
   safeQuantity,

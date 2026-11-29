@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { ceilDivide, estimateRecipe } from './recipe-domain';
+import { ceilDivide, estimateRecipe, recipeSchema } from './recipe-domain';
 it('custo estimado usa centavos e arredonda para cima; preço deriva de margem, sem markup', () => {
   const r = {
       yield_units: 10,
@@ -108,4 +108,64 @@ it('T19 arredonda cada valor por doce, aplica custos não calculados antes da ma
     [ingredients[1]],
   );
   expect(half.unit_cost_cents).toBe(175);
+});
+
+it('calcula a massa pela razão do lote inteiro e não pelo centavo por grama', () => {
+  const component = {
+    supply_id: null,
+    mass_recipe_id: 'massa-ficticia',
+    name: 'Massa DEMONSTRAÇÃO',
+    quantity_milli: 1333,
+    quantity_basis: 'unit' as const,
+    pack_quantity_milli: 800000,
+    pack_cost_cents: 1000,
+    supply_active: 1,
+  };
+  const recipe = {
+    yield_units: 40,
+    packaging_cents: 0,
+    labor_cents: 0,
+    overhead_cents: 0,
+    margin_bps: 0,
+    unmeasured_bps: 0,
+  };
+  const result = estimateRecipe(recipe, [component]);
+  expect(result.ingredient_costs).toEqual([
+    {
+      supply_id: null,
+      mass_recipe_id: 'massa-ficticia',
+      batch_cents: 67,
+      unit_cents: 2,
+    },
+  ]);
+  expect(
+    estimateRecipe(recipe, [{ ...component, supply_active: 0 }]).total_cents,
+  ).toBeNull();
+});
+
+it('recusa massa dentro de massa, insumo e massa na mesma linha e base por doce na massa', () => {
+  const id = '10000000-0000-4000-8000-000000000000';
+  const input = {
+    kind: 'mass',
+    name: 'Massa DEMONSTRAÇÃO',
+    variant_id: null,
+    yield_units: 1,
+    yield_grams_milli: 800000,
+    packaging_cents: 0,
+    labor_cents: 0,
+    overhead_cents: 0,
+    margin_bps: 0,
+  };
+  const supply = { supply_id: id, quantity_milli: 1000 };
+  expect(
+    recipeSchema.safeParse({ ...input, components: [supply] }).success,
+  ).toBe(true);
+  for (const c of [
+    { mass_recipe_id: id, quantity_milli: 1000 },
+    { ...supply, mass_recipe_id: id },
+    { ...supply, quantity_basis: 'unit' },
+  ])
+    expect(recipeSchema.safeParse({ ...input, components: [c] }).success).toBe(
+      false,
+    );
 });

@@ -1,4 +1,5 @@
-import { massRecipesReady, productionPreparation } from './recipes';
+import { massRecipesReady } from './recipe-model';
+import { productionPreparation } from './recipes';
 import { adjustOrderExchange } from './order-exchange';
 import { exchangeLabel } from '../shared/order-exchange';
 import { validateOrderStatus } from './order-status';

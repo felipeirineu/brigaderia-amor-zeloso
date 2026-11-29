@@ -765,42 +765,48 @@ function RecipeCostTable({
           </tr>
         </thead>
         <tbody>
-          {r.components.map((c) => {
-            const cost = estimate.ingredient_costs.find((line) =>
-              c.mass_recipe_id
-                ? line.mass_recipe_id === c.mass_recipe_id
-                : line.supply_id === c.supply_id,
-            );
-            return (
-              <tr key={c.mass_recipe_id ?? c.supply_id}>
-                <th scope="row">
-                  {c.name}{' '}
-                  {c.mass_recipe_id && (
-                    <span className="recipe-mass-tag">Massa</span>
-                  )}
-                  {c.supply_active === 0 && <small>Inativo</small>}
-                  <small>
-                    {quantityInput(c.quantity_milli)} {unitName(c.unit)}
-                    {c.quantity_basis === 'unit'
-                      ? ' por doce · ' +
-                        quantityInput(
-                          recipeBatchQuantity(
-                            c.quantity_milli,
-                            'unit',
-                            r.yield_units,
-                          ),
-                        ) +
-                        ' ' +
-                        unitName(c.unit) +
-                        ' no lote'
-                      : ' no lote'}
-                  </small>
-                </th>
-                <td>{amount(cost?.batch_cents ?? null)}</td>
-                <td>{amount(cost?.unit_cents ?? null)}</td>
-              </tr>
-            );
-          })}
+          {[...r.components]
+            .sort(
+              (a, b) => Number(!!b.mass_recipe_id) - Number(!!a.mass_recipe_id),
+            )
+            .map((c) => {
+              const cost = estimate.ingredient_costs.find((line) =>
+                c.mass_recipe_id
+                  ? line.mass_recipe_id === c.mass_recipe_id
+                  : line.supply_id === c.supply_id,
+              );
+              return (
+                <tr key={c.mass_recipe_id ?? c.supply_id}>
+                  <th scope="row">
+                    {c.name}{' '}
+                    {c.mass_recipe_id && (
+                      <span className="recipe-mass-tag">Massa</span>
+                    )}
+                    {c.supply_active === 0 && (
+                      <small>{c.mass_recipe_id ? 'Inativa' : 'Inativo'}</small>
+                    )}
+                    <small>
+                      {quantityInput(c.quantity_milli)} {unitName(c.unit)}
+                      {c.quantity_basis === 'unit'
+                        ? ' por doce · ' +
+                          quantityInput(
+                            recipeBatchQuantity(
+                              c.quantity_milli,
+                              'unit',
+                              r.yield_units,
+                            ),
+                          ) +
+                          ' ' +
+                          unitName(c.unit) +
+                          ' no lote'
+                        : ' no lote'}
+                    </small>
+                  </th>
+                  <td>{amount(cost?.batch_cents ?? null)}</td>
+                  <td>{amount(cost?.unit_cents ?? null)}</td>
+                </tr>
+              );
+            })}
           {fixedRows.map(([name, cost]) => (
             <tr key={name}>
               <th scope="row">{name}</th>

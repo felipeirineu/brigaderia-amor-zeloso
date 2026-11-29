@@ -1,4 +1,4 @@
-import { weightMassParts } from './recipes';
+import { weightMassParts } from './recipe-model';
 import { productRecipeRates, rateForWeight } from './recipe-percent';
 import { z } from 'zod';
 import {

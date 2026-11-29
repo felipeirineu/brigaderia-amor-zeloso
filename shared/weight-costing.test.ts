@@ -205,3 +205,23 @@ describe('R16 por peso, somente demonstração', () => {
     ).toThrow();
   });
 });
+
+it('usa a massa vinculada por peso e cobra o insumo antigo só no peso restante', () => {
+  const { data, settings, kit, supplies } = fixture();
+  const mass = {
+    name: 'Massa DEMONSTRAÇÃO',
+    grams_per_batch_milli: 400000,
+    flavor_yield_units: 40,
+    mass_yield_grams_milli: 800000,
+    mass_batch_cents: 1000,
+  };
+  const calculate = (m: typeof mass) =>
+    calculateWeightKit(data, settings, kit, supplies, [], 0, [m]);
+  expect(calculate(mass).mass_unit_cents).toBe(90);
+  expect(
+    calculate({ ...mass, grams_per_batch_milli: 1040000 }).mass_unit_cents,
+  ).toBe(33);
+  expect(
+    calculate({ ...mass, grams_per_batch_milli: 1040001 }).mass_unit_cents,
+  ).toBeNull();
+});
