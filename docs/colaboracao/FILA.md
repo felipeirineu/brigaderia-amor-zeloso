@@ -5,7 +5,7 @@
 
 ## VEZ
 
-`VEZ: CODEX` — **T24** (massas como fichas + "Preparar"; prévia aprovada em 29/11). T23 publicada (1.10.0). Depois: T25 (pronta-entrega + iFood). T26 (entrega parcial) aguarda resposta do Tiago e prévia.
+`VEZ: CODEX` — **T25** (pronta-entrega + vendas iFood; prévia aprovada em 29/11). T24 publicada (1.11.0); Felipe aplica a migração **0033**. T26 (entrega parcial) aguarda resposta do Tiago e prévia.
 
 **Pendência do Claude (pedido do Felipe, 22/11):** quando os pedidos do Tiago estiverem publicados (1.4.4 cadastro no computador, T18, T20, T19), escrever para o Felipe uma mensagem curta de WhatsApp para o Tiago resumindo o que foi corrigido e adicionado, em linguagem simples e com onde encontrar cada coisa.
 
@@ -770,6 +770,7 @@ Cada versão ganha uma linha neste histórico, com o que mudou em linguagem simp
 
 | Versão | Data | O que mudou |
 |---|---|---|
+| **1.11.0** | 29/11 | **T24** (PR #33): fichas de massa (rendem gramas, custo por grama) usadas como componente dos sabores ("por doce" ou "no lote"); custo acompanha a massa; massa dentro de massa proibida; bloco **Preparar** no Hoje com massas (≈ lotes) e confeitos do dia. **Migração 0033** (tipo da ficha, rendimento em g, `recipe_components` recriada para aceitar insumo **ou** massa). Claude: Preparar com classes próprias (reusava `.production-group` e quebrava review-r9/r10/kit-size-analysis); falha ao buscar `sw.js` não vira erro de página (WebKit do CI no T20). CI manual completo no commit publicado. |
 | **1.10.0** | 29/11 | **T23** (PR #32): preço sugerido no iFood na ficha (por doce e pela caixa vinculada, com a conta "÷ 0,72"); divisor único em Mais → Empresa → Preço no iFood, compartilhado com o custo por peso (padrão 0,72; valores já cadastrados preservados). Sem migração. CI completo do próprio PR (mesmo código; o main tinha só commits de documentação a mais). |
 | **1.9.0** | 25/11 | **T22** (PR #31): troca de doces — no pedido, "Teve troca de doces?" com a quantidade recolhida; desconta os mais baratos primeiro, só doces avulsos; detalhe, Hoje, conta e recebimentos mostram "Troca: N · entregues · cobrados"; produção conta todos; Relatórios com "Perdas por troca". **Migração 0032** (`orders.exchange_units`, `exchange_discount_cents`). Claude: o rascunho do pedido gravava `exchange_units: 0` em todo pedido e quebrava a recuperação (t10-order, session-draft, kit-orders) — agora só grava com troca. CI manual completo no commit juntado com a 1.8.1. |
 | 1.8.1 | 25/11 | Aviso "Nova versão": o carimbo de build vem do último commit que muda o app (documentação não conta), então publicar só a fila não dispara mais o aviso; o botão Atualizar mostra carregamento e recarrega após 4 s se o app não recarregar sozinho (relatado pelo Felipe: tocar não fazia nada). |
