@@ -1,3 +1,36 @@
+## T26 — entrega para revisão (30/11/2026)
+
+### Produzido
+
+- Versão 1.13.0. **Entrega parcial** abre a folha **Quanto o cliente ficou** no Hoje, no detalhe e na seleção de um pedido no lote. As sobras são divididas entre estoque, perda e degustação, por linha. Caixas e kits conservam a composição original.
+- O pedido mantém suas quantidades originais para histórico. O total cobra o que ficou e recalcula a troca pelos doces elegíveis entregues. O selo **Parcial** mostra pedidos, entregues e cobrados. Conta, vencimentos, WhatsApp e exportação usam os valores e volumes efetivos.
+- Status, estoque e histórico gravam juntos com controle de versão. Desfazer restaura status, total e desconto, compensa o estoque e retira perdas e degustação das somas. Pagamentos já registrados e fechamentos são conferidos no servidor.
+- **+ Prontos** permite produzir para degustação agora ou agendar, sem saldo vendável. Agendamentos aparecem na produção e em **Preparar**. O saldo de pronta-entrega mostra fabricação e validade. Relatórios combinam degustação e perdas e mostram o custo estimado quando conhecido.
+- Incluí o guia `docs/FASE_T26.md` e capturas com dados fictícios.
+
+### Testes executados
+
+- Build de Pages, TypeScript, lint e formatação. Passaram 270 testes unitários, 10 testes de migração e 372 verificações de segurança.
+- Integrações de P1, Financeiro, Operações, backup e limpeza de teste. A T26 exercitou schema antigo, destinos, kits, CAS concorrente, troca, pagamento já recebido, vencimento na próxima entrega, estoque, desfazimento, degustação e restauração.
+- 18 execuções Playwright em Chromium móvel, WebKit móvel e Chromium desktop. O fluxo T26 divide sobras, confirma o total, abre o detalhe, agenda degustação e confere estoque, produção e relatórios. Os testes anteriores de operação, lote e pronta-entrega também passaram.
+
+### Limitações
+
+- Caixas e kits são entregues e devolvidos por embalagem inteira. Pedidos sem validade ou fabricação registrada deixam essas datas em branco no saldo de retorno. A fabricação de produção nova usa a data informada ou a data da entrada no estoque.
+- Desfazer usa a janela padrão de 30 segundos. A operação exige saldo disponível para reverter a entrada de estoque. A entrega parcial aguarda a migração `0035`.
+
+### Pendências
+
+- Validação da gestão e Segurança automáticas no PR, seguidas de revisão e publicação pelo Claude. A aplicação da `0035` no banco real fica com o responsável depois de revisar e conferir o backup.
+
+## T26 — plano antes do código (30/11/2026)
+
+Base `0cfc2dc`, prévia `previas/t26-entrega-parcial.png`. A `0035` guardará entrega parcial ativa e seu evento histórico, com quantidades e destinos por embalagem. A confirmação preservará os itens originais, atualizará o total e o desconto da troca pelas quantidades entregues e gravará estoque, status e auditoria em um lote com CAS. Desfazer restaurará o total anterior e compensará os destinos na janela padrão, respeitando saldo e fechamento.
+
+`shared/partial-delivery.ts`, `worker/partial-delivery.ts`, `operations.ts`, `flavor-lines.ts` e `reports.ts` usarão os próprios preços dos itens e a composição de caixas e kits. A troca só se aplica aos doces elegíveis que ficaram. O extrato e os vencimentos usam o total do pedido. `ready-stock*.ts` e `ReadyStock.tsx` acrescentarão fabricação e degustação, mantendo os saldos/fluxos anteriores no schema antigo. A folha compartilhada vai no Hoje, no detalhe e no lote de um pedido, com contagens e destinos conforme a prévia.
+
+Aceite: três destinos, embalagem intacta, valor e cobrança, kits e troca, papéis e CAS, desfazer, agendamento, relatório/exportação e restauração. Usar fixtures e capturas fictícias. Ativação no banco real somente pelo responsável.
+
 ## T25 — entrega para revisão (29/11/2026)
 
 ### Produzido
