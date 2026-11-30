@@ -1,3 +1,6 @@
+import { PartialBadge, PartialDeliveryButton } from './PartialDelivery';
+import { partialAllowed } from '../../../shared/partial-delivery';
+import { describePartial } from '../../../shared/partial-delivery';
 import { exchangePreview } from '../../../shared/order-exchange';
 import {
   ExchangeBadge,
@@ -54,6 +57,7 @@ export function OrderDetail({
   onChanged,
   sharedDelivery = false,
   orderExchange = false,
+  partialDelivery = false,
 }: {
   financial?: boolean;
   mobile?: boolean;
@@ -61,6 +65,7 @@ export function OrderDetail({
   onChanged?: () => Promise<void>;
   sharedDelivery?: boolean;
   orderExchange?: boolean;
+  partialDelivery?: boolean;
 }) {
   const askConfirmation = useConfirm();
   const askPrompt = usePrompt();
@@ -169,7 +174,8 @@ export function OrderDetail({
                     ')'
                   : '')}
           </p>
-          <ExchangeBadge order={order} />
+          <PartialBadge value={order.partial_delivery} />
+          {!order.partial_delivery && <ExchangeBadge order={order} />}
           {orderExchange && !final && (
             <ExchangeAdjustment
               key={order.id + ':' + order.version}
@@ -260,6 +266,14 @@ export function OrderDetail({
             <ul>
               {order.items.map((i, index) => (
                 <li key={i.id ?? `${i.variant_id}:${index}`}>
+                  {order.partial_delivery && i.id && (
+                    <small className="partial-item-count">
+                      {describePartial(order.partial_delivery)?.items[i.id]
+                        ?.delivered ?? 0}{' '}
+                      de {i.quantity}{' '}
+                      {i.units_per_box > 1 ? 'embalagens' : 'doces'} entregues
+                    </small>
+                  )}
                   {i.components?.length ? (
                     <>
                       {i.quantity}{' '}
@@ -546,10 +560,29 @@ export function OrderDetail({
                 onClick={() => void advance(next)}
                 loading={busy}
               >
-                {nextLabel[next] || statusLabels[next]}{' '}
+                {partialDelivery && next === 'delivered'
+                  ? 'Entregue tudo'
+                  : nextLabel[next] || statusLabels[next]}{' '}
                 <ChevronRight size={20} aria-hidden="true" />
               </Button>
             )}
+            {partialAllowed(order) &&
+              (partialDelivery ? (
+                <PartialDeliveryButton
+                  order={order.id}
+                  disabled={busy}
+                  onSaved={(r) => {
+                    setUndo(r.event_id);
+                    void act(async () =>
+                      setNotice('Entrega parcial registrada.'),
+                    );
+                  }}
+                />
+              ) : (
+                <small>
+                  A entrega parcial fica disponível após a migração 0035.
+                </small>
+              ))}
             {order.status === 'confirmed' && (
               <Button
                 disabled={busy}

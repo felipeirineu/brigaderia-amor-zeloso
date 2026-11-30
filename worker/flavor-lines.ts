@@ -1,3 +1,4 @@
+import { partialDeliveryReady } from './ready-stock-model';
 import {
   kitOrdersReady,
   saleItemSource,
@@ -78,14 +79,17 @@ export async function flavorLines(
   const kits = await kitOrdersReady(db),
     source = await saleItemSource(db),
     componentSource = await saleComponentSource(db);
-  const simple = `SELECT i.id item_id,i.order_id,i.variant_id,i.product_name,i.variant_label,i.weight_grams,i.units_per_box,i.quantity item_quantity,i.units_per_box per_box_units,i.quantity*i.units_per_box units,i.quantity boxes,0 mixed,i.quantity*i.unit_price_cents item_total_cents,i.units_per_box box_capacity,${kits ? 'i.kit_id' : 'NULL'} kit_id,NULL product_id FROM selected i${mixed ? ` WHERE NOT EXISTS(SELECT 1 FROM ${componentSource} c WHERE c.organization_id=i.organization_id AND c.item_id=i.id)` : ''}`;
+  const simple = `SELECT i.id item_id,i.order_id,i.variant_id,i.product_name,i.variant_label,i.weight_grams,i.units_per_box,i.effective_quantity item_quantity,i.units_per_box per_box_units,i.effective_quantity*i.units_per_box units,i.effective_quantity boxes,0 mixed,i.effective_quantity*i.unit_price_cents item_total_cents,i.units_per_box box_capacity,${kits ? 'i.kit_id' : 'NULL'} kit_id,NULL product_id FROM selected i${mixed ? ` WHERE NOT EXISTS(SELECT 1 FROM ${componentSource} c WHERE c.organization_id=i.organization_id AND c.item_id=i.id)` : ''}`;
   const components = mixed
-    ? ` UNION ALL SELECT i.id,i.order_id,c.variant_id,c.product_name,c.variant_label,c.weight_grams,c.units_per_box,i.quantity,c.units,i.quantity*c.units,0,1,i.quantity*i.unit_price_cents,i.units_per_box,${kits ? 'i.kit_id,c.product_id' : 'NULL,NULL'} FROM selected i JOIN ${componentSource} c ON c.organization_id=i.organization_id AND c.item_id=i.id`
+    ? ` UNION ALL SELECT i.id,i.order_id,c.variant_id,c.product_name,c.variant_label,c.weight_grams,c.units_per_box,i.effective_quantity,c.units,i.effective_quantity*c.units,0,1,i.effective_quantity*i.unit_price_cents,i.units_per_box,${kits ? 'i.kit_id,c.product_id' : 'NULL,NULL'} FROM selected i JOIN ${componentSource} c ON c.organization_id=i.organization_id AND c.item_id=i.id`
     : '';
+  const quantity = (await partialDeliveryReady(db))
+    ? `COALESCE(json_extract(o.partial_delivery,'$.items."'||i.id||'".delivered'),i.quantity)`
+    : 'i.quantity';
   const rows = (
     await db
       .prepare(
-        `WITH selected AS (SELECT i.* FROM ${source} i JOIN orders o ON o.organization_id=i.organization_id AND o.id=i.order_id WHERE i.organization_id=? AND i.order_id IN(SELECT value FROM json_each(?))) ${simple}${components} ORDER BY item_id,variant_id LIMIT 10001`,
+        `WITH selected AS (SELECT i.*,${quantity} AS effective_quantity FROM ${source} i JOIN orders o ON o.organization_id=i.organization_id AND o.id=i.order_id WHERE i.organization_id=? AND i.order_id IN(SELECT value FROM json_each(?)) AND ${quantity}>0) ${simple}${components} ORDER BY item_id,variant_id LIMIT 10001`,
       )
       .bind(org, JSON.stringify(orderIds))
       .all<RawLine>()

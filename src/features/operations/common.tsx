@@ -23,6 +23,7 @@ interface Item {
   unit_price_cents: number;
 }
 export interface OperationalOrder {
+  partial_delivery?: string | null;
   exchange_units?: number;
   exchange_discount_cents?: number;
   occasion?: string;

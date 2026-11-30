@@ -1,3 +1,4 @@
+import { PartialBadge } from '../operations/PartialDelivery';
 import { ExchangeBadge } from '../../components/OrderExchange';
 import type { DeliveryCycle } from '../../../shared/delivery-cycle';
 import {
@@ -21,6 +22,7 @@ import { useRemote, Failure, localDay } from '../operations/common';
 import { paymentMethods, type Terms } from '../../../shared/finance';
 import { TermsEditor } from './TermsEditor';
 interface LedgerOrder {
+  partial_delivery?: string | null;
   id: string;
   customer_name: string;
   status: string;
@@ -404,7 +406,8 @@ export function Account() {
                   Total {money(o.total_cents)} · recebido {money(o.paid_cents)}{' '}
                   · saldo do pedido {money(o.balance_cents)}.
                 </p>
-                <ExchangeBadge order={o} />
+                <PartialBadge value={o.partial_delivery} />
+                {!o.partial_delivery && <ExchangeBadge order={o} />}
                 <p>
                   {o.due_on
                     ? `Vencimento: ${civilDate(o.due_on)}`
@@ -511,7 +514,10 @@ export function Account() {
                 {data.orders
                   .filter((o) => o.exchange_units && c.orders.includes(o.id))
                   .map((o) => (
-                    <ExchangeBadge key={o.id} order={o} />
+                    <div key={o.id}>
+                      <PartialBadge value={o.partial_delivery} />
+                      {!o.partial_delivery && <ExchangeBadge order={o} />}
+                    </div>
                   ))}
                 {c.balance_cents > 0 && (
                   <>
@@ -557,7 +563,10 @@ export function Account() {
                 {data.orders
                   .filter((o) => o.exchange_units && o.closing_id === c.id)
                   .map((o) => (
-                    <ExchangeBadge key={o.id} order={o} />
+                    <div key={o.id}>
+                      <PartialBadge value={o.partial_delivery} />
+                      {!o.partial_delivery && <ExchangeBadge order={o} />}
+                    </div>
                   ))}
                 <Button
                   disabled={busy || c.balance_cents <= 0}

@@ -56,8 +56,16 @@ export async function estimateOrderCosts(
   if (!ids.length) return results;
   const recipes = await readRecipes(db, org, { lines });
   const linesByOrder = groupByOrder(lines);
-  const kits = lines.some((line) => line.kit_id)
-    ? await readKitItems(db, org, ids)
+  const deliveredKits = new Map(
+    lines
+      .filter((line) => line.kit_id)
+      .map((line) => [line.item_id, line.item_quantity]),
+  );
+  const kits = deliveredKits.size
+    ? (await readKitItems(db, org, ids)).flatMap((item) => {
+        const quantity = deliveredKits.get(item.id);
+        return quantity ? [{ ...item, quantity }] : [];
+      })
     : [];
   const supplies = kits.length
     ? (

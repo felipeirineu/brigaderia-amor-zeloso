@@ -9,6 +9,21 @@ export const transitionSchema = z
     version: z.number().int().positive(),
     to: z.enum(statuses),
     reason: z.string().trim().max(500).default(''),
+    partial: z
+      .array(
+        z
+          .object({
+            id: z.uuid(),
+            delivered: z.number().int().min(0).max(10000),
+            stock: z.number().int().min(0).max(10000),
+            loss: z.number().int().min(0).max(10000),
+            sampling: z.number().int().min(0).max(10000),
+          })
+          .strict(),
+      )
+      .min(1)
+      .max(100)
+      .optional(),
   })
   .strict();
 export const deliverySchema = z

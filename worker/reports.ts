@@ -1,3 +1,4 @@
+import { partialReport } from './partial-delivery';
 import { readyStockReport } from './ready-stock-model';
 import { exchangeLabel } from '../shared/order-exchange';
 import { exchangeReportLines } from './exchange-report';
@@ -245,8 +246,21 @@ export async function reports(req: Request, db: D1Database, a: Actor) {
           utcStart(addDays(to, 1)),
         )
       : null;
+  const exchanged = sold.reduce((sum, o) => sum + (o.exchange_units ?? 0), 0);
+  const sampling_and_losses =
+    !customer && mode === 'all'
+      ? await partialReport(
+          db,
+          org,
+          utcStart(from),
+          utcStart(addDays(to, 1)),
+          ready_channel?.loss_units ?? 0,
+          exchanged,
+        )
+      : null;
   const result = {
     ready_channel,
+    sampling_and_losses,
     from,
     to,
     comparison: {
@@ -268,7 +282,7 @@ export async function reports(req: Request, db: D1Database, a: Actor) {
     orders_count: sold.length,
     sold_units: exchange.sold.reduce((sum, line) => sum + line.units, 0),
     exchange_losses: {
-      units: sold.reduce((sum, o) => sum + (o.exchange_units ?? 0), 0),
+      units: exchanged,
       estimated_cost_cents:
         lossCosts.length && lossCosts.every((cost) => cost !== null)
           ? lossCosts.reduce<number>((sum, value) => sum + (value ?? 0), 0)
@@ -429,6 +443,21 @@ export async function reports(req: Request, db: D1Database, a: Actor) {
   const table = datasets[kind];
   if (kind === 'orders') {
     table.summary = [{ label: 'Pedidos', value: table.rows.length }];
+    if (sampling_and_losses) {
+      table.summary.push(
+        {
+          label: 'Doces para degustação',
+          value: sampling_and_losses.samples_units,
+        },
+        { label: 'Perdas totais', value: sampling_and_losses.all_loss_units },
+      );
+      if (sampling_and_losses.samples_cost_cents !== null)
+        table.summary.push({
+          label: 'Custo estimado de degustação',
+          value: sampling_and_losses.samples_cost_cents,
+          type: 'money',
+        });
+    }
     if (result.exchange_losses.units)
       table.summary.push({
         label: 'Doces recolhidos',

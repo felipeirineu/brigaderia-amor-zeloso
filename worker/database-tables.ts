@@ -54,6 +54,7 @@ export const databaseTables = [
   'profile_photos',
   'provider_limits',
   'recipe_components',
+  'partial_deliveries',
   'ready_stock',
   'ready_events',
   'ready_sales',

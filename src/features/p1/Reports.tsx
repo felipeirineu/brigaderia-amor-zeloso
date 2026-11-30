@@ -9,6 +9,12 @@ import { money, civilDate } from '../api';
 import { ExportActions } from '../report-export/ExportActions';
 interface Report {
   ready_channel?: ReadyReport | null;
+  sampling_and_losses?: {
+    samples_units: number;
+    samples_cost_cents: number | null;
+    partial_loss_units: number;
+    all_loss_units: number;
+  } | null;
   comparison: {
     from: string;
     to: string;
@@ -252,6 +258,33 @@ export function Reports({ followup = false }: { followup?: boolean }) {
                 <div>
                   <dt>Perdas de pronta-entrega</dt>
                   <dd>{view.data.ready_channel.loss_units} doces</dd>
+                </div>
+              </dl>
+            </section>
+          )}
+          {view.data.sampling_and_losses && (
+            <section className="panel" aria-labelledby="sampling-report-title">
+              <h2 id="sampling-report-title">Degustação e perdas</h2>
+              <dl className="ready-figures">
+                <div>
+                  <dt>
+                    Degustação <small>produção e sobras de entrega</small>
+                  </dt>
+                  <dd>{view.data.sampling_and_losses.samples_units} doces</dd>
+                </div>
+                <div>
+                  <dt>Custo estimado da degustação</dt>
+                  <dd>
+                    {view.data.sampling_and_losses.samples_cost_cents === null
+                      ? 'Custo pendente'
+                      : money(view.data.sampling_and_losses.samples_cost_cents)}
+                  </dd>
+                </div>
+                <div>
+                  <dt>
+                    Perdas <small>trocas, pronta-entrega e sobras</small>
+                  </dt>
+                  <dd>{view.data.sampling_and_losses.all_loss_units} doces</dd>
                 </div>
               </dl>
             </section>

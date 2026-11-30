@@ -1,3 +1,5 @@
+import { partialChange } from './partial-delivery';
+import { describePartial } from '../shared/partial-delivery';
 import { readyStockAvailable, scheduledStock } from './ready-stock-model';
 import { massRecipesReady } from './recipe-model';
 import { productionPreparation } from './recipes';
@@ -206,7 +208,7 @@ export async function operations(
         variant_id: p.item.variant_id ?? f.product_id!,
         product_id: f.product_id,
         weight_grams: p.item.weight_grams,
-        name: f.name,
+        name: p.destination === 'sampling' ? `Degustação · ${f.name}` : f.name,
         units: p.quantity * f.units,
         kit: !!p.item.kit_id,
       })),
@@ -318,7 +320,8 @@ export async function operations(
         ...plans.slice(0, 200).flatMap((p) =>
           p.item.flavors.map((f) => ({
             day: p.due_on,
-            name: f.name,
+            name:
+              p.destination === 'sampling' ? `Degustação · ${f.name}` : f.name,
             label: p.item.kind === 'kit' ? '' : p.item.label,
             weight_grams: p.item.weight_grams,
             units_per_box: p.item.units_per_item,
@@ -1011,12 +1014,35 @@ export async function operations(
       throw new HttpError(400, 'Informe o motivo do cancelamento.');
     await validateOrderStatus(env, a, order, target);
     const eventId = crypto.randomUUID();
+    const partial = 'partial' in data ? data.partial : undefined;
+    if (partial && !['delivered', 'picked_up'].includes(target))
+      throw new HttpError(
+        400,
+        'A entrega parcial só conclui entrega ou retirada.',
+      );
+    const adjustment = await partialChange(
+      db,
+      a,
+      order,
+      eventId,
+      partial,
+      undoOf,
+    );
+    if (partial) reason = 'Entrega parcial registrada.';
     const result = await db.batch([
       db
         .prepare(
-          'UPDATE orders SET status=?,version=version+1,mutation_id=? WHERE organization_id=? AND id=? AND version=?',
+          `UPDATE orders SET status=?,version=version+1,mutation_id=?${adjustment?.set ?? ''} WHERE organization_id=? AND id=? AND version=?${adjustment?.guards ?? ''}`,
         )
-        .bind(target, eventId, org, id, data.version),
+        .bind(
+          target,
+          eventId,
+          ...(adjustment?.values ?? []),
+          org,
+          id,
+          data.version,
+          ...(adjustment?.guardArgs ?? []),
+        ),
       db
         .prepare(
           'INSERT INTO order_status_events(id,organization_id,order_id,user_id,from_status,to_status,reason,order_version,request_key,request_hash,undo_of) SELECT ?,?,?,?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM orders WHERE organization_id=? AND id=? AND mutation_id=?)',
@@ -1037,6 +1063,7 @@ export async function operations(
           id,
           eventId,
         ),
+      ...(adjustment?.extra ?? []),
       db
         .prepare(
           "INSERT INTO audit_events(id,organization_id,user_id,action,entity_id) SELECT ?,?,?,'order.status',? WHERE EXISTS(SELECT 1 FROM orders WHERE organization_id=? AND id=? AND mutation_id=?)",
@@ -1044,7 +1071,12 @@ export async function operations(
         .bind(crypto.randomUUID(), org, a.user_id, id, org, id, eventId),
     ]);
     if (!result[0].meta.changes)
-      throw new HttpError(409, 'Pedido alterado. Atualize.');
+      throw new HttpError(
+        409,
+        adjustment
+          ? 'Pedido, pagamentos ou saldos mudaram. Atualize e confira os recebimentos.'
+          : 'Pedido alterado. Atualize.',
+      );
     return json({
       event_id: eventId,
       undo_seconds: ['delivered', 'picked_up'].includes(target)
@@ -1073,8 +1105,29 @@ export async function operations(
       (hasPhone(customer.phone) && !/^\+[1-9]\d{7,14}$/.test(customer.phone))
     )
       throw new HttpError(400, 'Telefone do cliente inválido.');
-    const items = ((await childrenByParent(db, org, 'orders', [id])).get(id) ??
-      []) as (Row & { components?: ComponentSnapshot[]; kit_id?: string })[];
+    const originalItems = ((
+      await childrenByParent(db, org, 'orders', [id])
+    ).get(id) ?? []) as unknown as {
+      id: string;
+      quantity: number;
+      product_name: string;
+      variant_label: string;
+      units_per_box: number;
+      units_per_kit?: number;
+      contains_alcohol?: number;
+      components?: ComponentSnapshot[];
+      kit_id?: string;
+    }[];
+    const partial = describePartial(
+      order.partial_delivery as string | null | undefined,
+    );
+    const items = partial
+      ? originalItems.flatMap<(typeof originalItems)[number]>((item) => {
+          const quantity = partial.items[String(item.id)]?.delivered ?? 0;
+          return quantity ? [{ ...item, quantity }] : [];
+        })
+      : originalItems;
+
     const custom = await db
       .prepare(
         'SELECT content FROM message_templates WHERE organization_id=? AND kind=?',

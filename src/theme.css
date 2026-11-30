@@ -3257,3 +3257,42 @@ body:has(.mix-sheet) {
   display: grid;
   gap: var(--az-space-2);
 }
+
+.partial-open {
+  min-block-size: 44px;
+}
+.partial-badge .status-tag {
+  background: var(--az-tonal);
+  color: var(--az-warn-ink);
+}
+.partial-returns {
+  display: grid;
+  gap: var(--az-space-2);
+}
+.partial-returns fieldset {
+  min-inline-size: 0;
+}
+.partial-splits {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--az-space-2);
+}
+.partial-splits input {
+  min-inline-size: 0;
+  width: 100%;
+}
+.partial-splits small {
+  grid-column: 1/-1;
+}
+.ready-figures dt small {
+  display: block;
+  color: var(--az-muted);
+}
+.partial-item-count {
+  display: block;
+  color: var(--az-muted);
+}
+.ready-made {
+  display: block;
+  color: var(--az-muted);
+}

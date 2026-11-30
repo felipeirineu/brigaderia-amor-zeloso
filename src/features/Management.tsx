@@ -146,6 +146,7 @@ interface Session {
   customer_orders?: boolean;
   kit_orders?: boolean;
   order_exchange?: boolean;
+  partial_delivery?: boolean;
   kit_recurring?: boolean;
   user_id: string;
   organization_id: string;
@@ -1172,6 +1173,7 @@ function Orders({
   metadata?: boolean;
   kitOrders?: boolean;
   orderExchange?: boolean;
+  partialDelivery?: boolean;
 }) {
   const [search] = useSearchParams(),
     mode = useOrderMode(role);
@@ -1220,6 +1222,7 @@ function FullOrders({
   metadata = false,
   kitOrders = false,
   orderExchange = false,
+  partialDelivery = false,
   operational = false,
   financial = false,
   mixed = false,
@@ -1232,6 +1235,7 @@ function FullOrders({
   metadata?: boolean;
   kitOrders?: boolean;
   orderExchange?: boolean;
+  partialDelivery?: boolean;
 }) {
   const askConfirmation = useConfirm();
 
@@ -1795,7 +1799,11 @@ function FullOrders({
             Atualizar pedidos
           </Button>
           {operational ? (
-            <BatchOrders orders={orders.data} reload={orders.reload}>
+            <BatchOrders
+              orders={orders.data}
+              reload={orders.reload}
+              partialDelivery={partialDelivery}
+            >
               {orderRecords}
             </BatchOrders>
           ) : (
@@ -2023,6 +2031,7 @@ export function Management() {
     <Orders
       metadata={session.customer_orders}
       kitOrders={session.kit_orders}
+      partialDelivery={session.partial_delivery}
       orderExchange={session.order_exchange}
       mixed={session.mixed}
       operational={session.operations}
@@ -2035,6 +2044,7 @@ export function Management() {
   );
   const orderDetail = (onChanged?: () => Promise<void>) => (
     <OrderDetail
+      partialDelivery={session.partial_delivery}
       orderExchange={session.order_exchange}
       key={pathname}
       p1={session.p1}
@@ -2228,6 +2238,7 @@ export function Management() {
                   element={
                     session.operations ? (
                       <Today
+                        partialDelivery={session.partial_delivery}
                         sharedDelivery={session.shared_delivery}
                         followup={session.prospect_followup}
                         role={session.role}

@@ -1,3 +1,5 @@
+import { PartialDeliveryButton } from './PartialDelivery';
+import { partialAllowed } from '../../../shared/partial-delivery';
 import {
   useEffect,
   useRef,
@@ -67,12 +69,29 @@ export function BatchOrders({
   orders,
   reload,
   children,
+  partialDelivery = false,
 }: {
   orders: ListedOrder[];
   reload: () => Promise<void>;
   children: ReactNode;
+  partialDelivery?: boolean;
 }) {
   const [selected, setSelected] = useState<Set<string> | null>(null);
+  const [partialError, setPartialError] = useState('');
+  const [partialUndo, setPartialUndo] = useState<{
+    id: string;
+    version: number;
+    event_id: string;
+    undo_seconds: number;
+  } | null>(null);
+  useEffect(() => {
+    if (!partialUndo) return;
+    const timer = setTimeout(
+      () => setPartialUndo(null),
+      partialUndo.undo_seconds * 1000,
+    );
+    return () => clearTimeout(timer);
+  }, [partialUndo]);
   const [action, setAction] = useState<BatchOrderAction | null>(null);
   const [day, setDay] = useState('');
   const [otherDay, setOtherDay] = useState(false);
@@ -379,9 +398,27 @@ export function BatchOrders({
                     disabled={!chosen.length}
                     onClick={() => review(item)}
                   >
-                    {labels[item]}
+                    {item === 'complete' &&
+                    partialDelivery &&
+                    chosen.length === 1 &&
+                    partialAllowed(chosen[0])
+                      ? 'Entregue tudo'
+                      : labels[item]}
                   </Button>
                 ))}
+                {partialDelivery &&
+                  chosen.length === 1 &&
+                  partialAllowed(chosen[0]) && (
+                    <PartialDeliveryButton
+                      order={chosen[0].id}
+                      onSaved={(r) => {
+                        setPartialError('');
+                        setPartialUndo(r);
+                        setSelected(null);
+                        void reload();
+                      }}
+                    />
+                  )}
               </div>
             </>
           ) : (
@@ -405,6 +442,33 @@ export function BatchOrders({
               </div>
             )
           )}
+        </aside>
+      )}
+      {partialUndo && (
+        <aside className="actions" aria-label="Entrega parcial registrada">
+          <p>Entrega parcial registrada.</p>
+          <Button
+            onClick={async () => {
+              try {
+                await api(
+                  `orders/${partialUndo.id}/undo`,
+                  'POST',
+                  {
+                    version: partialUndo.version,
+                    event_id: partialUndo.event_id,
+                  },
+                  crypto.randomUUID(),
+                );
+                setPartialUndo(null);
+                await reload();
+              } catch (e) {
+                setPartialError((e as Error).message);
+              }
+            }}
+          >
+            Desfazer entrega parcial
+          </Button>
+          {partialError && <p role="alert">{partialError}</p>}
         </aside>
       )}
       {!!results.length && (

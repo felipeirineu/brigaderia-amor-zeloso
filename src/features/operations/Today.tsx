@@ -1,3 +1,5 @@
+import { PartialBadge, PartialDeliveryButton } from './PartialDelivery';
+import { partialAllowed } from '../../../shared/partial-delivery';
 import { quantityInput, unitName } from '../p1/quantity';
 import { ExchangeBadge } from '../../components/OrderExchange';
 import { DeliveryCycleNotice } from '../finance/DeliveryCycleNotice';
@@ -95,6 +97,7 @@ export function Today({
   sharedDelivery = false,
   financial = false,
   p1 = false,
+  partialDelivery = false,
   backupOrganizationId,
   calendarSlot,
 }: {
@@ -105,6 +108,7 @@ export function Today({
   sharedDelivery?: boolean;
   financial?: boolean;
   p1?: boolean;
+  partialDelivery?: boolean;
 }) {
   const courierLabels = useCourierLabels(),
     field = useField();
@@ -784,7 +788,9 @@ export function Today({
                               : courierLabels[order.courier]}
                           </span>
                         )}
-                      <ExchangeBadge order={order} />
+                      {!order.partial_delivery && (
+                        <ExchangeBadge order={order} />
+                      )}
                       <DeliveryActions order={order} />
                       <div className="actions">
                         {day === localDay() &&
@@ -815,8 +821,26 @@ export function Today({
                                 ? 'Marcar retirado'
                                 : financial && order.payment_mode === 'delivery'
                                   ? 'Entregue e recebido'
-                                  : 'Marcar entregue'}
+                                  : partialDelivery
+                                    ? 'Entregue tudo'
+                                    : 'Marcar entregue'}
                             </Button>
+                          )}
+                        {partialDelivery &&
+                          day === localDay() &&
+                          partialAllowed(order) && (
+                            <PartialDeliveryButton
+                              order={order.id}
+                              disabled={busy}
+                              onSaved={(r) => {
+                                setUndo({
+                                  orderId: r.id,
+                                  eventId: r.event_id,
+                                  version: r.version,
+                                });
+                                void view.refresh();
+                              }}
+                            />
                           )}
                         <details className="delivery-more">
                           <DisclosureSummary>
@@ -939,6 +963,7 @@ export function Today({
                             : statusLabels[order.status]}
                         </span>
                       </div>
+                      <PartialBadge value={order.partial_delivery} />
                       <div className="delivery-flavors">
                         {order.items.map((i) =>
                           i.components?.length ? (

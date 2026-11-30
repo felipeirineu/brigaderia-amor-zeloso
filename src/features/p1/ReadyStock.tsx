@@ -19,6 +19,7 @@ type Lot = ReadyBalance & {
   suggested_cents: number | null;
 };
 type Plan = Pick<ReadyBalance, 'id' | 'item' | 'quantity' | 'expires_on'> & {
+  destination?: 'stock' | 'sampling';
   due_on: string;
 };
 type Product = {
@@ -38,6 +39,7 @@ type Event = {
   reason: string;
   created_at: string;
   display_name: string;
+  destination?: 'stock' | 'sampling';
   gross_cents: number | null;
   external_number?: string;
   reversed: number;
@@ -50,6 +52,7 @@ type View = {
   plans: Plan[];
   divisor_bps: number;
   today: string;
+  sampling_supported?: boolean;
   truncated: boolean;
   plans_truncated: boolean;
 };
@@ -130,6 +133,13 @@ export function ReadyStock() {
                     >
                       {readyItemLabel(lot.item)}
                       {lot.expires_on && ' · ' + dueText(lot, d.today)}
+                      {d.sampling_supported && (
+                        <span className="ready-made">
+                          {lot.made_on
+                            ? 'Fabricação ' + civilDate(lot.made_on)
+                            : 'Fabricação não informada'}
+                        </span>
+                      )}
                     </small>
                   </div>
                   <strong>
@@ -168,6 +178,7 @@ export function ReadyStock() {
           {mode === 'produce' && (
             <Produce
               error={save.error}
+              extended={!!d.sampling_supported}
               today={d.today}
               send={send}
               busy={save.busy}
@@ -202,6 +213,7 @@ export function ReadyStock() {
               {d.plans.map((p) => (
                 <li key={p.id}>
                   <div>
+                    {p.destination === 'sampling' ? 'Degustação · ' : ''}
                     {p.item.name}
                     <small>
                       {civilDate(p.due_on)} · {p.quantity} ×{' '}
@@ -226,7 +238,10 @@ export function ReadyStock() {
               {d.events.map((e) => (
                 <li key={e.id}>
                   <div>
-                    <strong>{eventNames[e.kind]}</strong>
+                    <strong>
+                      {e.destination === 'sampling' ? 'Degustação · ' : ''}
+                      {eventNames[e.kind]}
+                    </strong>
                     <small>
                       {dateTime(e.created_at)} · {e.display_name} · {e.reason}
                       {e.reversed ? ' · Estornado' : ''}
@@ -332,8 +347,9 @@ function Produce({
   busy,
   send,
   close,
+  extended,
   error,
-}: PanelProps & { today: string; error: string }) {
+}: PanelProps & { today: string; error: string; extended: boolean }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const sheet = dialog.current;
@@ -355,6 +371,8 @@ function Produce({
   const [quantity, setQuantity] = useState('');
   const [expires, setExpires] = useState('');
   const [due, setDue] = useState('');
+  const [made, setMade] = useState('');
+  const [destination, setDestination] = useState('stock');
   const kit = kits.data?.find((k) => k.id === kitId);
   const variants =
     products.data?.flatMap((p) =>
@@ -391,6 +409,7 @@ function Produce({
         : { kind, variant_id: variant };
     send({
       action: 'produce',
+      ...(extended ? { destination, ...(made ? { made_on: made } : {}) } : {}),
       item,
       quantity: Number(quantity),
       expires_on: expires || null,
@@ -550,6 +569,17 @@ function Produce({
               )}
             </>
           )}
+          {extended && (
+            <ChoiceChips
+              label="Destino da produção"
+              value={destination}
+              onChange={setDestination}
+              options={[
+                ['stock', 'Estoque'],
+                ['sampling', 'Degustação'],
+              ]}
+            />
+          )}
           <div className="ready-kit-row">
             <QuantityField
               label="Quantidade"
@@ -570,6 +600,17 @@ function Produce({
               />
             </label>
           </div>
+          {extended && (
+            <label>
+              Fabricação (opcional)
+              <input
+                type="date"
+                max={due || today}
+                value={made}
+                onChange={(e) => setMade(e.target.value)}
+              />
+            </label>
+          )}
           <label>
             Agendar para (opcional)
             <input

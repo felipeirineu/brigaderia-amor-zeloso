@@ -1,7 +1,6 @@
 import { fortalezaDay } from '../shared/workday';
 import { z } from 'zod';
 import {
-  readyBalance,
   readyProfit,
   repackQuantity,
   type ReadyItem,
@@ -11,6 +10,10 @@ import { p1Mutation } from './p1-common';
 import {
   activeEvent,
   pendingPlan,
+  partialDeliveryReady,
+  stockLegs,
+  stockVersionsMatch,
+  writeStockLegs,
   readyStockAvailable,
   scheduledStock,
   stockBalances,
@@ -43,6 +46,8 @@ const command = z.discriminatedUnion('action', [
       quantity: count,
       expires_on: z.iso.date().nullable(),
       due_on: z.iso.date().nullable(),
+      made_on: z.iso.date().optional(),
+      destination: z.enum(['stock', 'sampling']).optional(),
     })
     .strict(),
   z.object({ action: z.literal('complete'), event_id: z.uuid() }).strict(),
@@ -152,6 +157,8 @@ interface ReadyEvent {
   display_name?: string;
   gross_cents?: number | null;
   external_number?: string;
+  destination?: 'stock' | 'sampling';
+  linked?: number;
 }
 const canReverse = (a: Actor, e: ReadyEvent, today: string) =>
   !e.reversed &&
@@ -172,14 +179,15 @@ export async function readyStock(
     throw new HttpError(404, 'Estoque não encontrado.');
   if (!(await readyStockAvailable(db)))
     throw new HttpError(503, 'Pronta-entrega aguarda a migração 0034.');
+  const extended = await partialDeliveryReady(db);
   if (req.method === 'GET') {
     const [balances, plans, history] = await Promise.all([
-      stockBalances(db, org),
+      stockBalances(db, org, undefined, extended),
       scheduledStock(db, org),
       db
         .prepare(
           `SELECT e.id,e.kind,e.reason,e.changes,e.user_id,e.created_at,e.reversal_of,NOT (${activeEvent('e')}) reversed,
-        COALESCE(NULLIF(p.display_name,''),CASE WHEN m.role='owner' THEN 'Administrador' ELSE 'Operadora' END) display_name,s.gross_cents,s.external_number
+        COALESCE(NULLIF(p.display_name,''),CASE WHEN m.role='owner' THEN 'Administrador' ELSE 'Operadora' END) display_name,s.gross_cents,s.external_number${extended ? ',e.destination,EXISTS(SELECT 1 FROM partial_deliveries d WHERE d.organization_id=e.organization_id AND d.stock_event_id=e.id) linked' : ''}
         FROM ready_events e LEFT JOIN display_profiles p ON p.organization_id=e.organization_id AND p.id=e.user_id
         LEFT JOIN memberships m ON m.organization_id=e.organization_id AND m.user_id=e.user_id
         LEFT JOIN ready_sales s ON s.organization_id=e.organization_id AND s.id=e.id
@@ -201,12 +209,14 @@ export async function readyStock(
       divisor_bps: divisor,
       today,
       role: actor.role,
+      sampling_supported: extended,
       events: history.results.map(({ changes, user_id, ...e }) => ({
         ...e,
         changes: (JSON.parse(changes) as ReadyChange[]).map(
           ({ item, delta }) => ({ name: item.name, delta, kind: item.kind }),
         ),
         can_reverse:
+          !e.linked &&
           canReverse(actor, { ...e, user_id, changes }, today) &&
           (e.kind !== 'schedule' || plans.some((p) => p.id === e.id)),
       })),
@@ -224,6 +234,8 @@ export async function readyStock(
     let reversal: string | null = null;
     let pending: string | null = null;
     let physical = 0;
+    let destination: 'stock' | 'sampling' = 'stock';
+    let samplingCost: number | null = null;
     let sale: {
       gross: number;
       external: string;
@@ -235,10 +247,18 @@ export async function readyStock(
       item: ReadyItem,
       expires_on: string | null,
       delta: number,
+      made_on?: string | null,
     ): Promise<ReadyChange> => {
-      const id = await stockKey(item, expires_on);
+      const id = await stockKey(item, expires_on, made_on);
       const [current] = await stockBalances(db, org, [id]);
-      return { id, item, expires_on, version: current?.version ?? 0, delta };
+      return {
+        id,
+        item,
+        expires_on,
+        made_on,
+        version: current?.version ?? 0,
+        delta,
+      };
     };
     const source = async (item: z.infer<typeof lot>) => {
       const [row] = await stockBalances(db, org, [item.id]);
@@ -250,8 +270,31 @@ export async function readyStock(
         );
       return row;
     };
+    const sample = async (item: ReadyItem, quantity: number) => {
+      const { estimates } = await stockEstimates(db, org, [item]);
+      const cost = estimates[0].cost_cents;
+      samplingCost =
+        cost === null || !Number.isSafeInteger(cost * quantity)
+          ? null
+          : cost * quantity;
+    };
     switch (d.action) {
       case 'produce': {
+        if (!extended && (d.made_on || d.destination === 'sampling'))
+          throw new HttpError(
+            409,
+            'Degustação e fabricação aguardam a migração 0035.',
+          );
+        destination = d.destination ?? 'stock';
+        const made = extended ? (d.made_on ?? (d.due_on ? null : today)) : null;
+        if (
+          made &&
+          (made > (d.due_on ?? today) || (d.expires_on && made > d.expires_on))
+        )
+          throw new HttpError(
+            400,
+            'Confira a fabricação, a produção e a validade.',
+          );
         const item = await itemSnapshot(db, org, d.item);
         if (d.due_on && d.due_on < today)
           throw new HttpError(
@@ -267,10 +310,17 @@ export async function readyStock(
         if (d.due_on) {
           kind = 'schedule';
           due = d.due_on;
-          plan = { item, expires_on: d.expires_on, quantity: d.quantity };
+          plan = {
+            item,
+            expires_on: d.expires_on,
+            quantity: d.quantity,
+            made_on: made,
+            destination,
+          };
           explanation = 'Produção agendada: ' + item.name;
         } else {
-          changes = [await target(item, d.expires_on, d.quantity)];
+          if (destination === 'sampling') await sample(item, d.quantity);
+          else changes = [await target(item, d.expires_on, d.quantity, made)];
           explanation = 'Produção registrada';
         }
         break;
@@ -290,18 +340,29 @@ export async function readyStock(
             409,
             'A validade informada no agendamento já passou. Estorne e refaça o agendamento.',
           );
+        if (planned.made_on && planned.made_on > today)
+          throw new HttpError(409, 'A fabricação informada ainda não chegou.');
         pending = planned.id;
         kind = 'produce';
-        changes = [
-          await target(planned.item, planned.expires_on, planned.quantity),
-        ];
+        destination = planned.destination ?? 'stock';
+        if (destination === 'sampling')
+          await sample(planned.item, planned.quantity);
+        else
+          changes = [
+            await target(
+              planned.item,
+              planned.expires_on,
+              planned.quantity,
+              planned.made_on ?? (extended ? today : null),
+            ),
+          ];
         physical = planned.item.units_per_item * planned.quantity;
         explanation = 'Produção agendada concluída';
         break;
       }
       case 'repack': {
         const row = await source(d.lot);
-        if (row.item.kind === 'kit' || row.item.box_units < 2)
+        if (row.item.kind === 'kit' || row.item.mixed || row.item.box_units < 2)
           throw new HttpError(
             400,
             'A troca exige individuais e uma caixa vinculada do mesmo sabor.',
@@ -324,7 +385,7 @@ export async function readyStock(
         } as ReadyItem;
         changes = [
           { ...row, delta: -d.quantity },
-          await target(item, row.expires_on, qty),
+          await target(item, row.expires_on, qty, row.made_on),
         ];
         physical = d.quantity * row.item.units_per_item;
         explanation = 'Troca de embalagem';
@@ -390,6 +451,20 @@ export async function readyStock(
           )
           .bind(org, d.event_id)
           .first<ReadyEvent>();
+        if (
+          old &&
+          extended &&
+          (await db
+            .prepare(
+              'SELECT 1 FROM partial_deliveries WHERE organization_id=? AND stock_event_id=?',
+            )
+            .bind(org, old.id)
+            .first())
+        )
+          throw new HttpError(
+            409,
+            'Desfaça o retorno pelo pedido de entrega parcial.',
+          );
         if (!old) throw new HttpError(404, 'Movimento não encontrado.');
         if (old.reversed || old.reversal_of)
           throw new HttpError(409, 'Movimento já estornado.');
@@ -419,36 +494,7 @@ export async function readyStock(
         break;
       }
     }
-    const balances = new Map(
-      (changes.length
-        ? await stockBalances(
-            db,
-            org,
-            changes.map((c) => c.id),
-          )
-        : []
-      ).map((row) => [row.id, row]),
-    );
-    const legs = changes.map((c) => {
-      const balance = balances.get(c.id);
-      if (c.version !== (balance?.version ?? 0))
-        throw new HttpError(
-          409,
-          'O saldo mudou. Atualize e confira as quantidades.',
-        );
-      try {
-        return {
-          id: c.id,
-          item: c.item,
-          expires_on: c.expires_on,
-          version: c.version,
-          delta: c.delta,
-          next: readyBalance(balance?.quantity ?? 0, c.delta),
-        };
-      } catch (error) {
-        throw new HttpError(409, (error as Error).message);
-      }
-    });
+    const legs = await stockLegs(db, org, changes, extended);
     const serialized = JSON.stringify(legs);
     return {
       table: 'ready_events',
@@ -457,10 +503,9 @@ export async function readyStock(
       response: { id: event },
       first: db
         .prepare(
-          `INSERT INTO ready_events(organization_id,id,user_id,kind,reason,changes,physical_units,plan,due_on,reversal_of,fulfills,mutation_id)
-        SELECT ?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12
-        WHERE NOT EXISTS(SELECT 1 FROM json_each(?6) j LEFT JOIN ready_stock b ON b.organization_id=?1 AND b.id=json_extract(j.value,'$.id')
-            WHERE COALESCE(b.version,0)<>json_extract(j.value,'$.version'))
+          `INSERT INTO ready_events(organization_id,id,user_id,kind,reason,changes,physical_units,plan,due_on,reversal_of,fulfills,mutation_id${extended ? ',destination,sampling_cost_cents' : ''})
+        SELECT ?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12${extended ? ',?14,?15' : ''}
+        WHERE ${stockVersionsMatch('?6', '?1')}
           AND (?13 IS NULL OR EXISTS(SELECT 1 FROM ready_events p WHERE p.organization_id=?1 AND p.id=?13 AND ${pendingPlan}))
           AND (?10 IS NULL OR NOT EXISTS(SELECT 1 FROM ready_events r WHERE r.organization_id=?1 AND r.reversal_of=?10))`,
         )
@@ -478,19 +523,11 @@ export async function readyStock(
           d.action === 'complete' ? pending : null,
           nonce,
           pending,
+          ...(extended ? [destination, samplingCost] : []),
         ),
       rest: (guard, args) => [
         ...(legs.length
-          ? [
-              db
-                .prepare(
-                  `INSERT INTO ready_stock(organization_id,id,item,expires_on,quantity,mutation_id)
-          SELECT ?,json_extract(value,'$.id'),json_extract(value,'$.item'),json_extract(value,'$.expires_on'),json_extract(value,'$.next'),?
-          FROM json_each(?) WHERE ${guard}
-          ON CONFLICT(organization_id,id) DO UPDATE SET item=excluded.item,quantity=excluded.quantity,version=ready_stock.version+1,mutation_id=excluded.mutation_id`,
-                )
-                .bind(org, nonce, serialized, ...args),
-            ]
+          ? [writeStockLegs(db, org, nonce, serialized, extended, guard, args)]
           : []),
         ...(sale
           ? [

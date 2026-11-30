@@ -73,7 +73,7 @@ test('R8 cartão compacto, quatro atalhos e entrega validada no servidor', async
     await calendar.getByRole('button', { name: 'Amanhã', exact: true }).click();
     await expect(p.locator('.compact-title')).toHaveText('Agenda');
     await expect(
-      p.getByRole('button', { name: 'Marcar entregue', exact: true }),
+      p.getByRole('button', { name: 'Entregue tudo', exact: true }),
     ).toHaveCount(0);
     await expect(p.locator('.order-card')).toContainText('Agendada');
     await expect(
@@ -89,17 +89,17 @@ test('R8 cartão compacto, quatro atalhos e entrega validada no servidor', async
     await expect(card.locator('.delivery-icon-row .az-button')).toHaveCount(4);
     await expect(card.locator('.delivery-flavor img')).toBeVisible();
     await expect(
-      card.getByRole('button', { name: 'Marcar entregue', exact: true }),
+      card.getByRole('button', { name: 'Entregue tudo', exact: true }),
     ).toBeVisible();
     expect(
       await card
-        .getByRole('button', { name: 'Marcar entregue', exact: true })
+        .getByRole('button', { name: 'Entregue tudo', exact: true })
         .evaluate((e) => getComputedStyle(e).backgroundColor),
     ).toBe('rgb(43, 122, 73)');
     expect(
       (
         await card
-          .getByRole('button', { name: 'Marcar entregue', exact: true })
+          .getByRole('button', { name: 'Entregue tudo', exact: true })
           .boundingBox()
       ).height,
     ).toBeGreaterThanOrEqual(56);
@@ -134,7 +134,7 @@ test('R8 cartão compacto, quatro atalhos e entrega validada no servidor', async
       card.getByRole('button', { name: 'Mapa', exact: true }),
     ).toBeFocused();
     await card
-      .getByRole('button', { name: 'Marcar entregue', exact: true })
+      .getByRole('button', { name: 'Entregue tudo', exact: true })
       .click();
     await expect(
       p.getByRole('dialog', { name: 'Quanto custou a corrida?', exact: true }),

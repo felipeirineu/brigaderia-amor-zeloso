@@ -11,12 +11,19 @@ export interface ReadyItem {
   box_units: number;
   list_price_cents: number;
   packaging_supply_id: string | null;
-  flavors: { product_id: string | null; name: string; units: number }[];
+  mixed?: boolean;
+  flavors: {
+    product_id: string | null;
+    variant_id?: string;
+    name: string;
+    units: number;
+  }[];
 }
 export interface ReadyBalance {
   id: string;
   item: ReadyItem;
   expires_on: string | null;
+  made_on?: string | null;
   quantity: number;
   version: number;
 }

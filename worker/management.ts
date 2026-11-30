@@ -1,3 +1,4 @@
+import { partialDeliveryReady } from './ready-stock-model';
 import { orderExchangeReady, prepareOrderExchange } from './order-exchange';
 import { sharedDeliveryReady } from './shared-delivery';
 import { readTerms } from './finance-domain';
@@ -72,6 +73,7 @@ export async function management(req: Request, env: Env, a: Actor) {
       customer_orders: await customerOrderFieldsReady(db),
       kit_orders: await kitOrdersReady(db),
       order_exchange: await orderExchangeReady(db),
+      partial_delivery: await partialDeliveryReady(db),
       kit_recurring: await kitOrdersReady(db, 'recurring'),
       mixed: await mixedReady(env),
       recurring_mixed:

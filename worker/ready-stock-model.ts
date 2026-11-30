@@ -1,16 +1,20 @@
 import { defaultIfoodDivisorBps, ifoodPriceCents } from '../shared/ifood-price';
-import type {
-  ReadyBalance,
-  ReadyItem,
-  ReadyReport,
+import {
+  readyBalance,
+  type ReadyBalance,
+  type ReadyItem,
+  type ReadyReport,
 } from '../shared/ready-stock';
 import { estimateRecipe } from './recipe-domain';
 import { matchingFlavor, readRecipes } from './recipe-model';
 import { readCostingSettings, weightCostingReady } from './weight-costing';
-import { hash } from './security';
+import { hash, HttpError } from './security';
 
 export type ReadyChange = Omit<ReadyBalance, 'quantity'> & { delta: number };
-export type ReadyPlan = Pick<ReadyBalance, 'item' | 'expires_on' | 'quantity'>;
+export type ReadyPlan = Pick<
+  ReadyBalance,
+  'item' | 'expires_on' | 'quantity' | 'made_on'
+> & { destination?: 'stock' | 'sampling' };
 
 export async function readyStockAvailable(db: D1Database) {
   return Boolean(
@@ -21,7 +25,21 @@ export async function readyStockAvailable(db: D1Database) {
       .first(),
   );
 }
-export function stockKey(item: ReadyItem, expiresOn: string | null) {
+export async function partialDeliveryReady(db: D1Database) {
+  return Boolean(
+    await db
+      .prepare(
+        "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='partial_deliveries'",
+      )
+      .first(),
+  );
+}
+
+export function stockKey(
+  item: ReadyItem,
+  expiresOn: string | null,
+  madeOn?: string | null,
+) {
   return hash(
     JSON.stringify([
       item.kind,
@@ -34,6 +52,8 @@ export function stockKey(item: ReadyItem, expiresOn: string | null) {
         .filter((f) => f.product_id)
         .map((f) => [f.product_id, f.units]),
       expiresOn,
+      ...(item.mixed ? [item.flavors.map((f) => [f.variant_id, f.units])] : []),
+      ...(madeOn ? [madeOn] : []),
     ]),
   );
 }
@@ -41,17 +61,71 @@ export async function stockBalances(
   db: D1Database,
   org: string,
   ids?: string[],
+  extended?: boolean,
 ) {
+  const made = extended ?? (await partialDeliveryReady(db));
   const rows = (
     await db
       .prepare(
-        `SELECT id,item,expires_on,quantity,version FROM ready_stock WHERE organization_id=? ${ids ? 'AND id IN (SELECT value FROM json_each(?))' : 'AND quantity>0 ORDER BY expires_on IS NULL,expires_on,id LIMIT 301'}`,
+        `SELECT id,item,expires_on,quantity,version,${made ? 'made_on' : 'NULL AS made_on'} FROM ready_stock WHERE organization_id=? ${ids ? 'AND id IN (SELECT value FROM json_each(?))' : 'AND quantity>0 ORDER BY expires_on IS NULL,expires_on,id LIMIT 301'}`,
       )
       .bind(org, ...(ids ? [JSON.stringify(ids)] : []))
       .all<Omit<ReadyBalance, 'item'> & { item: string }>()
   ).results;
   return rows.map((r) => ({ ...r, item: JSON.parse(r.item) as ReadyItem }));
 }
+
+export async function stockLegs(
+  db: D1Database,
+  org: string,
+  changes: ReadyChange[],
+  extended: boolean,
+) {
+  const existing = new Map(
+    (changes.length
+      ? await stockBalances(
+          db,
+          org,
+          changes.map((c) => c.id),
+          extended,
+        )
+      : []
+    ).map((b) => [b.id, b]),
+  );
+  return changes.map((c) => {
+    const prev = existing.get(c.id);
+    if ((prev?.version ?? 0) !== c.version)
+      throw new HttpError(
+        409,
+        'O saldo mudou. Atualize e confira as quantidades.',
+      );
+    try {
+      return { ...c, next: readyBalance(prev?.quantity ?? 0, c.delta) };
+    } catch (e) {
+      throw new HttpError(409, (e as Error).message);
+    }
+  });
+}
+export function writeStockLegs(
+  db: D1Database,
+  org: string,
+  nonce: string,
+  serialized: string,
+  extended: boolean,
+  guard: string,
+  args: string[],
+) {
+  return db
+    .prepare(
+      `INSERT INTO ready_stock(organization_id,id,item,expires_on,quantity,mutation_id${extended ? ',made_on' : ''})
+    SELECT ?,json_extract(value,'$.id'),json_extract(value,'$.item'),json_extract(value,'$.expires_on'),json_extract(value,'$.next'),?${extended ? ",json_extract(value,'$.made_on')" : ''}
+    FROM json_each(?) WHERE ${guard}
+    ON CONFLICT(organization_id,id) DO UPDATE SET item=excluded.item,quantity=excluded.quantity,version=ready_stock.version+1,mutation_id=excluded.mutation_id`,
+    )
+    .bind(org, nonce, serialized, ...args);
+}
+export const stockVersionsMatch = (json: string, organization: string) =>
+  `NOT EXISTS(SELECT 1 FROM json_each(${json}) j LEFT JOIN ready_stock b ON b.organization_id=${organization} AND b.id=json_extract(j.value,'$.id') WHERE COALESCE(b.version,0)<>json_extract(j.value,'$.version'))`;
 
 export function activeEvent(alias: 'e' | 'p' | 'f') {
   return `NOT EXISTS(SELECT 1 FROM ready_events r WHERE r.organization_id=${alias}.organization_id AND r.reversal_of=${alias}.id)`;
@@ -88,7 +162,7 @@ export async function stockEstimates(
     : defaultIfoodDivisorBps;
   const lines = items.flatMap((i) =>
     i.flavors.map((f) => ({
-      variant_id: i.variant_id ?? f.product_id!,
+      variant_id: f.variant_id ?? i.variant_id ?? f.product_id!,
       kit_id: i.kit_id,
       product_id: f.product_id,
       weight_grams: i.weight_grams,
@@ -119,7 +193,7 @@ export async function stockEstimates(
   const byPack = new Map(packs.map((p) => [p.id, p]));
   const estimates = items.map((i) => {
     try {
-      if (i.kind !== 'kit') {
+      if (i.kind !== 'kit' && !i.mixed) {
         const r = matchingFlavor(rows, {
           variant_id: i.variant_id!,
           product_id: null,
@@ -148,10 +222,10 @@ export async function stockEstimates(
       }
       const costs = i.flavors.map((f) => {
         const r = matchingFlavor(rows, {
-          variant_id: f.product_id!,
+          variant_id: f.variant_id ?? f.product_id!,
           product_id: f.product_id,
           weight_grams: i.weight_grams,
-          kit: true,
+          kit: !!i.kit_id,
         });
         const cost = r
           ? estimateRecipe({ ...r, packaging_cents: 0 }, r.components)
@@ -160,8 +234,13 @@ export async function stockEstimates(
         return cost === null ? null : cost * f.units;
       });
       const pack = byPack.get(i.packaging_supply_id ?? '');
-      const cost =
-        !pack || pack.pack_cost_cents === null || costs.some((v) => v === null)
+      const cost = i.mixed
+        ? costs.some((v) => v === null)
+          ? null
+          : costs.reduce<number>((n, v) => n + (v ?? 0), 0)
+        : !pack ||
+            pack.pack_cost_cents === null ||
+            costs.some((v) => v === null)
           ? null
           : Math.ceil(
               (1000 * pack.pack_cost_cents) / pack.pack_quantity_milli,
