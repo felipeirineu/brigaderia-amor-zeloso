@@ -1,6 +1,12 @@
 // Fonte única do histórico exibido no app. Até três itens, sem dados comerciais.
 export const releaseNotes = [
   {
+    version: '1.13.1',
+    items: [
+      'O botão "Entregue tudo" passa a se chamar "Entrega completa", ao lado de "Entrega parcial".',
+    ],
+  },
+  {
     version: '1.13.0',
     items: [
       'Registre entrega parcial e escolha o destino dos doces que voltaram.',

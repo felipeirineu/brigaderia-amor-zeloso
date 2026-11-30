@@ -85,7 +85,7 @@ test('T26 entrega parcial com três destinos e agenda degustação', async ({
     if (info.project.name === 'chromium-desktop')
       await page.getByText('Ações da entrega', { exact: true }).click();
     await expect(
-      page.getByRole('button', { name: 'Entregue tudo', exact: true }),
+      page.getByRole('button', { name: 'Entrega completa', exact: true }),
     ).toBeVisible();
     await page
       .getByRole('button', { name: 'Entrega parcial', exact: true })

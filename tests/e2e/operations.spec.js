@@ -120,7 +120,7 @@ test('operação móvel: Hoje por papel, status/desfazer, recorrência, WhatsApp
       second.getByRole('button', { name: 'Ajuda: Produzir hoje' }),
     ).toHaveCount(0);
     await expect(
-      second.getByRole('button', { name: 'Entregue tudo', exact: true }),
+      second.getByRole('button', { name: 'Entrega completa', exact: true }),
     ).toBeVisible();
     const actionButtons = second
       .locator('.order-card .actions')
@@ -134,13 +134,13 @@ test('operação móvel: Hoje por papel, status/desfazer, recorrência, WhatsApp
       fullPage: true,
     });
     await second
-      .getByRole('button', { name: 'Entregue tudo', exact: true })
+      .getByRole('button', { name: 'Entrega completa', exact: true })
       .click();
     await second
       .getByRole('button', { name: 'Desfazer entrega', exact: true })
       .click();
     await expect(
-      second.getByRole('button', { name: 'Entregue tudo', exact: true }),
+      second.getByRole('button', { name: 'Entrega completa', exact: true }),
     ).toBeVisible();
     await second.getByRole('link', { name: 'WhatsApp', exact: true }).click();
     await second

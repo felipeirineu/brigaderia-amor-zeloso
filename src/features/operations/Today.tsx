@@ -822,7 +822,7 @@ export function Today({
                                 : financial && order.payment_mode === 'delivery'
                                   ? 'Entregue e recebido'
                                   : partialDelivery
-                                    ? 'Entregue tudo'
+                                    ? 'Entrega completa'
                                     : 'Marcar entregue'}
                             </Button>
                           )}

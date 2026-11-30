@@ -125,7 +125,10 @@ export async function partialChange(
         'Se o cliente não ficou com nada, cancele o pedido.',
       );
     if (amount.delivered === amount.ordered)
-      throw new HttpError(400, 'Use Entregue tudo para concluir sem sobras.');
+      throw new HttpError(
+        400,
+        'Use Entrega completa para concluir sem sobras.',
+      );
     const byId = new Map(items.map((r) => [r.id, r]));
     const returns = new Map<string, Omit<ReadyChange, 'version'>>();
     const tasting: { item: ReadyItem; quantity: number }[] = [];

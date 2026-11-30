@@ -561,7 +561,7 @@ export function OrderDetail({
                 loading={busy}
               >
                 {partialDelivery && next === 'delivered'
-                  ? 'Entregue tudo'
+                  ? 'Entrega completa'
                   : nextLabel[next] || statusLabels[next]}{' '}
                 <ChevronRight size={20} aria-hidden="true" />
               </Button>

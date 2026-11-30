@@ -402,7 +402,7 @@ export function BatchOrders({
                     partialDelivery &&
                     chosen.length === 1 &&
                     partialAllowed(chosen[0])
-                      ? 'Entregue tudo'
+                      ? 'Entrega completa'
                       : labels[item]}
                   </Button>
                 ))}

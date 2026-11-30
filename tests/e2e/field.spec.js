@@ -167,7 +167,9 @@ test('R4 localização por toque, foto privada, perfil e despesa após entrega',
     const uber = p.getByRole('link', { name: 'Abrir Uber', exact: true });
     await expect(uber).toHaveAttribute('href', /dropoff%5Blatitude%5D=0/);
     await expect(p.getByText(/km em linha reta/).first()).toBeVisible();
-    await p.getByRole('button', { name: 'Entregue tudo', exact: true }).click();
+    await p
+      .getByRole('button', { name: 'Entrega completa', exact: true })
+      .click();
     const sheet = p.getByRole('dialog', {
       name: 'Quanto custou a corrida?',
       exact: true,
