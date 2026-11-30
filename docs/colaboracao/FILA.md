@@ -5,7 +5,7 @@
 
 ## VEZ
 
-`VEZ: CODEX` — **T26** (entrega parcial + degustação; prévia aprovada em 29/11).
+`VEZ: FELIPE` — aplicar a migração **0035** (T26). Fila do Codex vazia: próximos pedidos entram aqui com prévia aprovada.
 
 **Pendência do Claude (pedido do Felipe, 22/11):** quando os pedidos do Tiago estiverem publicados (1.4.4 cadastro no computador, T18, T20, T19), escrever para o Felipe uma mensagem curta de WhatsApp para o Tiago resumindo o que foi corrigido e adicionado, em linguagem simples e com onde encontrar cada coisa.
 
@@ -785,6 +785,7 @@ Cada versão ganha uma linha neste histórico, com o que mudou em linguagem simp
 
 | Versão | Data | O que mudou |
 |---|---|---|
+| **1.13.0** | 30/11 | **T26** (PR #35): **Entrega parcial** — "Quanto o cliente ficou" por item, sobras divididas entre **Estoque** (volta na embalagem em que saiu), **Perda** e **Degustação**; cobra só o entregue (conta, vencimentos, cobrança); selo "Parcial"; desfazível. **Degustação** como destino de produção (Produzir/Preparar) e linha nos Relatórios; pronta-entrega mostra **fabricação**. Botão "Marcar entregue" passa a "Entregue tudo". **Migração 0035** (colunas novas em `orders`, `ready_stock`, `ready_events` e tabela `partial_deliveries`; nada recriado). CI completo do próprio PR. |
 | 1.12.1 | 29/11 | Fichas: o simulador de margem passa a refazer todos os preços sugeridos (lote, por doce, caixa, iFood por doce e por caixa), com aviso "Preços sugeridos na margem simulada de X% (a ficha usa Y%)"; antes só mostrava um preço da caixa à parte e o resto ficava na margem salva (relatado pelo Tiago numa ficha com margem 0%). Nada é salvo. |
 | **1.12.0** | 29/11 | **T25** (PR #34): Mais → Pronta-entrega — saldo de doces prontos por sabor/embalagem/validade (opcional), **+ Prontos**, **Venda iFood** (valor sugerido pela T23, comissão e lucro estimado, baixa o estoque; lançamento manual), **Trocar embalagem**, **Perda / ajuste**; eventos auditados e desfazíveis; Relatórios com vendas iFood e perdas de pronta-entrega. **Migração 0034** (`ready_stock`, `ready_events`, `ready_sales`; só tabelas novas). Claude: filtro único `tests/helpers/page-errors.mjs` para requisição cancelada no WebKit (T20/T23 intermitentes). CI manual completo no commit publicado. |
 | **1.11.0** | 29/11 | **T24** (PR #33): fichas de massa (rendem gramas, custo por grama) usadas como componente dos sabores ("por doce" ou "no lote"); custo acompanha a massa; massa dentro de massa proibida; bloco **Preparar** no Hoje com massas (≈ lotes) e confeitos do dia. **Migração 0033** (tipo da ficha, rendimento em g, `recipe_components` recriada para aceitar insumo **ou** massa). Claude: Preparar com classes próprias (reusava `.production-group` e quebrava review-r9/r10/kit-size-analysis); falha ao buscar `sw.js` não vira erro de página (WebKit do CI no T20). CI manual completo no commit publicado. |
